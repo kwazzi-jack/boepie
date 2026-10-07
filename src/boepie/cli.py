@@ -183,7 +183,9 @@ def serve() -> None:
     """Start the boepie MCP server (stdio transport)."""
     from boepie.server import create_server
 
-    create_server().run("stdio")
+    # No banner: stdout is the wire, and stderr is where a client collects
+    # diagnostics, so a logo there is noise in every session's log.
+    create_server().run("stdio", show_banner=False)
 
 
 def _plural(count: int, noun: str, plural: str = "") -> str:

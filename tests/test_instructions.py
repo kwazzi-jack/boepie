@@ -101,7 +101,9 @@ def test_the_block_is_ascii() -> None:
 
 async def _served_instructions() -> str:
     async with Client(create_server()) as client:
-        instructions = client.initialize_result.instructions
+        # Era-neutral: under fastmcp 4 a client may negotiate the modern
+        # `server/discover` era, which has no InitializeResult at all.
+        instructions = client.instructions
     assert instructions is not None
     return instructions
 

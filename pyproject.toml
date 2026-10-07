@@ -10,17 +10,12 @@ authors = [
 ]
 requires-python = ">=3.12"
 dependencies = [
-    "click==8.4.2",
-    "cult-cargo>=0.2.1",
-    "fastmcp==3.4.7",
-    "numpy>=2.4.6",
-    "pydantic==2.13.4",
-    "python-casacore==3.8.1",
+    "click>=8.1.3",
+    "fastmcp>=4.0.10,<5",
+    "pydantic>=2",
     "pyyaml>=6.0.3",
-    "rich>=13.0.0",
+    "rich>=13",
     "rich-click>=1.9.8",
-    "scabha>=2.2.0rc4",
-    "stimela>=2.1.4,<3",
     "tomlkit>=0.15.1",
 ]
 
@@ -33,6 +28,13 @@ dev = [
     "pytest>=9.0.3",
     "pytest-asyncio>=1.3.0",
 ]
+stack = [
+    "cult-cargo>=0.2.1",
+    "numpy>=2.4.6",
+    "python-casacore>=3.8.1",
+    "scabha>=2.2.0rc4",
+    "stimela>=2.2.0rc1,<3",
+]
 
 [project.scripts]
 boepie = "boepie.__main__:main"
@@ -40,6 +42,10 @@ boepie = "boepie.__main__:main"
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 asyncio_mode = "auto"
+
+[tool.uv]
+# The stack is the workspace's to supply; boepie's own tests need one.
+default-groups = ["dev", "stack"]
 
 # Pinned to the branches that carry the two fixes cult-cargo needs to load at
 # all, neither of which is in any published release. Versions cannot express
