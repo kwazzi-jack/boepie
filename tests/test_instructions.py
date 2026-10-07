@@ -7,7 +7,6 @@ not have is a wrong answer, not a cosmetic one, so the checks are on names.
 
 from __future__ import annotations
 
-import json
 import re
 from pathlib import Path
 
@@ -15,8 +14,15 @@ import pytest
 from fastmcp import Client
 
 from boepie.instructions import instructions_for
-from boepie.kennis_pack import PACK_ID, KennisAbsent, KennisHolding, PackHeld, PackNotHeld
+from boepie.kennis_pack import (
+    KennisCannotAnswer,
+    KennisHolding,
+    KennisNotInstalled,
+    PackHeld,
+    PackNotHeld,
+)
 from boepie.server import create_server
+from tests.test_kennis_pack import LISTING_WITH_THE_PACK, _fake_kennis
 from tests.test_server_surface import STIMELA_TOOLS
 
 # kennis's tool names, including the ones boepie itself served before the
@@ -33,8 +39,13 @@ KENNIS_TOOLS = {
     "remember",
 }
 
-ROOT = Path("/nonexistent/kennis")
-HOLDINGS: list[KennisHolding] = [KennisAbsent(ROOT), PackNotHeld(ROOT), PackHeld(ROOT, "0.3.0")]
+HOLDINGS: list[KennisHolding] = [
+    KennisNotInstalled(),
+    KennisCannotAnswer("error: there is no kennis corpus at /x"),
+    PackNotHeld(),
+    PackHeld("0.3.0"),
+]
+NOT_HELD = HOLDINGS[:3]
 
 
 def _named_identifiers(text: str) -> set[str]:
@@ -47,13 +58,13 @@ def test_every_stimela_tool_is_described(holding: KennisHolding) -> None:
     assert STIMELA_TOOLS <= _named_identifiers(instructions_for(holding))
 
 
-@pytest.mark.parametrize("holding", HOLDINGS[:2], ids=lambda holding: type(holding).__name__)
+@pytest.mark.parametrize("holding", NOT_HELD, ids=lambda holding: type(holding).__name__)
 def test_without_the_pack_no_kennis_tool_is_named(holding: KennisHolding) -> None:
     assert not KENNIS_TOOLS & _named_identifiers(instructions_for(holding))
 
 
 def test_with_the_pack_kennis_tools_are_named_only_after_boepies_own() -> None:
-    text = instructions_for(PackHeld(ROOT, "0.3.0"))
+    text = instructions_for(PackHeld("0.3.0"))
     boepie_part, _, kennis_part = text.partition("## Knowledge")
 
     assert kennis_part, "the held block has no knowledge section"
@@ -66,13 +77,16 @@ def test_the_old_bundle_is_never_mentioned(holding: KennisHolding) -> None:
     assert ".boepie" not in instructions_for(holding)
 
 
-def test_the_three_cases_read_differently() -> None:
+def test_held_not_held_and_no_kennis_read_differently() -> None:
+    """Not installed and unable to answer are one case for the model: in
+    both, nothing can be searched. The reason is for the status report."""
     texts = {instructions_for(holding) for holding in HOLDINGS}
     assert len(texts) == 3
+    assert instructions_for(HOLDINGS[0]) == instructions_for(HOLDINGS[1])
 
 
 def test_the_held_version_is_stated() -> None:
-    assert "0.3.0" in instructions_for(PackHeld(ROOT, "0.3.0"))
+    assert "0.3.0" in instructions_for(PackHeld("0.3.0"))
 
 
 def test_the_block_is_ascii() -> None:
@@ -92,27 +106,17 @@ async def _served_instructions() -> str:
     return instructions
 
 
-async def test_a_client_is_told_kennis_is_absent(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    monkeypatch.setenv("KENNIS_CORPUS_ROOT", str(tmp_path / "nothing"))
-
+async def test_a_client_is_told_there_is_no_kennis() -> None:
     served = await _served_instructions()
 
-    assert served == instructions_for(KennisAbsent(tmp_path / "nothing"))
+    assert served == instructions_for(KennisNotInstalled())
 
 
 async def test_a_client_is_told_the_pack_is_held(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    root = tmp_path / "corpus"
-    (root / ".git").mkdir(parents=True)
-    (root / "packs" / PACK_ID).mkdir(parents=True)
-    (root / "packs" / PACK_ID / "state.json").write_text(
-        json.dumps({"pack_id": PACK_ID, "pack_version": "0.3.0"}), encoding="utf-8"
-    )
-    monkeypatch.setenv("KENNIS_CORPUS_ROOT", str(root))
+    _fake_kennis(tmp_path / "bin", monkeypatch, stdout=LISTING_WITH_THE_PACK)
 
     served = await _served_instructions()
 
-    assert served == instructions_for(PackHeld(root, "0.3.0"))
+    assert served == instructions_for(PackHeld("0.3.0"))

@@ -10,7 +10,6 @@ the session, which is why the cab fixtures below are module-scoped.
 from __future__ import annotations
 
 import fnmatch
-from pathlib import Path
 
 import pytest
 from fastmcp import Client
@@ -18,23 +17,20 @@ from fastmcp import Client
 from boepie.pipeline.runner import CabSchema, list_cab_names, load_cab_schema
 from boepie.server import create_server
 
-
 # ---------------------------------------------------------------------------
 # Environment isolation
 # ---------------------------------------------------------------------------
 
 
 @pytest.fixture(autouse=True)
-def _no_real_kennis(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    """Never read the developer's kennis store or settings.
+def _no_real_kennis(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Never ask the developer's own kennis.
 
-    The server's instructions depend on what kennis holds, so a test built
-    on the real store would pass or fail by what this machine happens to
-    have installed. Both paths are under `tmp_path` and do not exist; a test
-    that wants a store builds one and repoints the variable.
+    The server's instructions depend on what kennis holds, so a test that
+    reached the real `kennis` would pass or fail by what this machine has
+    installed. A test that wants a kennis installs a fake one.
     """
-    monkeypatch.setenv("KENNIS_CORPUS_ROOT", str(tmp_path / "kennis-corpus"))
-    monkeypatch.setenv("KENNIS_CONFIG_DIR", str(tmp_path / "kennis-config"))
+    monkeypatch.setattr("boepie.kennis_pack._find_kennis", lambda: None)
 
 
 # ---------------------------------------------------------------------------

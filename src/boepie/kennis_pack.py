@@ -1,128 +1,130 @@
-"""Whether kennis holds boepie's stimela pack, read from kennis's store on disk.
+"""Whether kennis holds boepie's stimela pack, asked through `kennis pack list`.
 
-boepie and kennis live in different environments - boepie in the
-workspace's, kennis as a global tool - so boepie cannot import kennis to
-ask. It reads the store kennis's own server reads at startup instead:
+The pack subcommands are kennis's interface for this, and boepie uses only
+them: it never reads kennis's store, settings or corpus. One bounded call,
+read in two parts:
 
-1. the corpus root, in kennis's order: `KENNIS_CORPUS_ROOT`, then
-   `[corpus] root` in kennis's `config.toml` (in `KENNIS_CONFIG_DIR`, else
-   the platform config directory), then the platform data directory;
-2. a corpus is a git repository at that root, which is kennis's own test;
-3. the pack is held when `packs/<PACK_ID>/state.json` parses, names
-   `PACK_ID`, and carries a version - the file kennis writes last when it
-   installs a pack.
+- **the exit code** says whether kennis could answer at all. kennis exits
+  1 when there is no corpus (`kennis corpus init`), and a kennis too old to
+  have `pack` exits 2 through click;
+- **the id column** says what is held. `pack list` prints one row per pack,
+  `  <id>  <version>, <n> file(s)`, with the id padded and leading because
+  it is "the column you copy out of" (kennis's `display.row`), and each
+  description on following lines indented past that column.
 
-This mirrors another project's layout rather than a published contract,
-so a change in kennis reads here as "not held". That failure is quiet but
-not wrong in a harmful direction: the agent is told no stimela knowledge is
-available and searches nothing. `tests/test_kennis_pack.py` pins the
-layout assumed.
+The column is a layout meant for a person, not a published format. A
+change in kennis reads here as "not held", which errs towards the agent
+searching nothing rather than searching what is not there.
+`tests/test_kennis_pack.py` pins the layout boepie relies on, and kennis's
+plan records the machine-readable form that would retire it.
 
-Reads only, never imports `pipeline/` or fastmcp, so the global install can
-use it for the status report as well as the server.
+Never imports `pipeline/` or fastmcp, so the global install can use it for
+the status report as well as the server.
 """
 
 from __future__ import annotations
 
-import json
 import os
+import re
+import shutil
+import subprocess
 from dataclasses import dataclass
-from pathlib import Path
 from typing import Final, TypeAlias
 
-import tomlkit
-from platformdirs import user_config_dir, user_data_dir
-from tomlkit.exceptions import TOMLKitError
-
-# The id the pack declares in `pack.id`, and so the directory kennis stores
-# it under. Not `boepie`: the pack describes stimela, and kennis names a
-# pack's file after its id, which the plan calls `stimela.ken.yml`.
+# The id the pack declares in `pack.id`, and so the id `pack list` shows.
+# Not `boepie`: the pack describes stimela, and kennis names a pack's file
+# after its id, which the plan calls `stimela.ken.yml`.
 PACK_ID: Final = "stimela"
 
-_CORPUS_ROOT_VARIABLE: Final = "KENNIS_CORPUS_ROOT"
-_CONFIG_DIR_VARIABLE: Final = "KENNIS_CONFIG_DIR"
+# Measured at about one second for kennis 0.5.0. Every server start pays
+# it before the handshake completes, so the bound is generous enough for a
+# slow disk and short enough that a hung kennis cannot hold a session.
+_TIMEOUT_SECONDS = 10.0
+
+# A row, not a description: two spaces, then the id at the margin of the
+# column. A continuation line is indented past the id column, so its third
+# character is a space and it cannot match.
+_PACK_ROW = re.compile(r"^  (?P<pack_id>\S+)\s+(?P<version>[^\s,]+),")
+_ESCAPE_SEQUENCE = re.compile(r"\x1b\[[0-9;]*[A-Za-z]")
 
 
 @dataclass(frozen=True)
-class KennisAbsent:
-    """No kennis corpus at the root kennis would use."""
+class KennisNotInstalled:
+    """No `kennis` on the PATH this process was given."""
 
-    corpus_root: Path
+
+@dataclass(frozen=True)
+class KennisCannotAnswer:
+    """kennis ran and could not say what it holds.
+
+    `reason` is kennis's own error line - no corpus, no `pack` command, a
+    timeout - for the status report. The model is told only that nothing can
+    be searched.
+    """
+
+    reason: str
 
 
 @dataclass(frozen=True)
 class PackNotHeld:
-    """A kennis corpus exists and does not hold the stimela pack."""
-
-    corpus_root: Path
+    """kennis answered, and the stimela pack is not among its packs."""
 
 
 @dataclass(frozen=True)
 class PackHeld:
-    """kennis holds the stimela pack, at the version it recorded."""
+    """kennis holds the stimela pack, at the version it lists."""
 
-    corpus_root: Path
     version: str
 
 
-KennisHolding: TypeAlias = KennisAbsent | PackNotHeld | PackHeld
+KennisHolding: TypeAlias = KennisNotInstalled | KennisCannotAnswer | PackNotHeld | PackHeld
 
 
-def kennis_corpus_root() -> Path:
-    """Where kennis keeps its corpus, resolved as kennis resolves it."""
-    override = os.environ.get(_CORPUS_ROOT_VARIABLE)
-    if override:
-        return Path(override).expanduser()
-    configured = _configured_root()
-    if configured:
-        return Path(configured).expanduser()
-    return Path(user_data_dir("kennis"))
-
-
-def _configured_root() -> str:
-    """`[corpus] root` from kennis's settings, or empty when it is not set.
-
-    A file that will not parse counts as unset. kennis itself refuses to
-    start on it, but boepie only wants to know whether a pack is held, and
-    a server that will not start over another tool's settings is worse than
-    a guess at kennis's default root.
-    """
-    config_dir_override = os.environ.get(_CONFIG_DIR_VARIABLE)
-    config_dir = (
-        Path(config_dir_override).expanduser()
-        if config_dir_override
-        else Path(user_config_dir("kennis"))
-    )
-    try:
-        document = tomlkit.parse((config_dir / "config.toml").read_text(encoding="utf-8"))
-    except (OSError, UnicodeDecodeError, TOMLKitError):
-        return ""
-    corpus = document.get("corpus")
-    if not isinstance(corpus, dict):
-        return ""
-    root = corpus.get("root")
-    return str(root) if isinstance(root, str) else ""
+def _find_kennis() -> str | None:
+    return shutil.which("kennis")
 
 
 def read_kennis_holding() -> KennisHolding:
-    """Whether kennis, as configured on this machine, holds the stimela pack."""
-    corpus_root = kennis_corpus_root()
-    if not (corpus_root / ".git").is_dir():
-        return KennisAbsent(corpus_root)
-    version = _held_version(corpus_root / "packs" / PACK_ID / "state.json")
-    if version is None:
-        return PackNotHeld(corpus_root)
-    return PackHeld(corpus_root, version)
-
-
-def _held_version(state_path: Path) -> str | None:
-    """The version `state.json` records, or None when it does not say the
-    stimela pack is installed."""
+    """Ask kennis, once, whether it holds the stimela pack."""
+    executable = _find_kennis()
+    if executable is None:
+        return KennisNotInstalled()
+    # No colour and no wrapping, whatever the client's environment says:
+    # the row is matched as text.
+    environment = {**os.environ, "NO_COLOR": "1", "COLUMNS": "1000"}
     try:
-        state = json.loads(state_path.read_text(encoding="utf-8"))
-    except (OSError, UnicodeDecodeError, json.JSONDecodeError):
-        return None
-    if not isinstance(state, dict) or state.get("pack_id") != PACK_ID:
-        return None
-    version = state.get("pack_version")
-    return version if isinstance(version, str) and version else None
+        result = subprocess.run(
+            [executable, "pack", "list"],
+            stdin=subprocess.DEVNULL,
+            capture_output=True,
+            encoding="utf-8",
+            errors="replace",
+            env=environment,
+            timeout=_TIMEOUT_SECONDS,
+            check=False,
+        )
+    except subprocess.TimeoutExpired:
+        return KennisCannotAnswer(f"kennis did not answer within {_TIMEOUT_SECONDS:g} s")
+    except OSError as error:
+        return KennisCannotAnswer(f"kennis could not be run: {error}")
+    if result.returncode != 0:
+        return KennisCannotAnswer(_error_line(result.stderr, result.returncode))
+    for line in _ESCAPE_SEQUENCE.sub("", result.stdout).splitlines():
+        row = _PACK_ROW.match(line)
+        if row is not None and row["pack_id"] == PACK_ID:
+            return PackHeld(row["version"])
+    return PackNotHeld()
+
+
+def _error_line(stderr: str, returncode: int) -> str:
+    """The line that says what went wrong.
+
+    kennis writes its own `error:` line first and hints after it; click
+    writes usage first and its `Error:` line last. The first line that is an
+    error serves both.
+    """
+    lines = [line.strip() for line in stderr.splitlines() if line.strip()]
+    for line in lines:
+        if line.lower().startswith("error:"):
+            return line
+    return lines[-1] if lines else f"kennis exited with status {returncode}"

@@ -14,7 +14,13 @@ after counts, never as part of an unrelated change.
 
 from __future__ import annotations
 
-from boepie.kennis_pack import KennisAbsent, KennisHolding, PackHeld, PackNotHeld
+from boepie.kennis_pack import (
+    KennisCannotAnswer,
+    KennisHolding,
+    KennisNotInstalled,
+    PackHeld,
+    PackNotHeld,
+)
 
 _ABOUT = """\
 boepie serves stimela, a radio-astronomy pipeline framework that chains \
@@ -105,7 +111,7 @@ def _knowledge(holding: KennisHolding) -> str:
                 "pack, so no stimela documentation or literature can be "
                 "searched. " + _NOTHING_TO_SEARCH
             )
-        case KennisAbsent():
+        case KennisNotInstalled() | KennisCannotAnswer():
             return (
                 "No kennis knowledge server is set up on this machine, so no "
                 "stimela documentation or literature can be searched. " + _NOTHING_TO_SEARCH
