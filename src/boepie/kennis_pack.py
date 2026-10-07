@@ -15,8 +15,9 @@ read in two parts:
 The column is a layout meant for a person, not a published format. A
 change in kennis reads here as "not held", which errs towards the agent
 searching nothing rather than searching what is not there.
-`tests/test_kennis_pack.py` pins the layout boepie relies on, and kennis's
-plan records the machine-readable form that would retire it.
+`tests/test_kennis_pack.py` pins the layout boepie relies on, and kennis pins
+the same layout with its own test (kennis concern #401), so a change there
+fails in kennis before it reaches boepie.
 
 Never imports `pipeline/` or fastmcp, so the global install can use it for
 the status report as well as the server.

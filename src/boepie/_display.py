@@ -72,6 +72,7 @@ from __future__ import annotations
 import contextlib
 import time
 from collections.abc import Callable, Iterator, Sequence
+from typing import TypeAlias
 
 import click
 from rich.console import Console
@@ -186,7 +187,7 @@ error_console = Console(theme=THEME, highlight=False, stderr=True)
 _progress_console = Console(theme=THEME, highlight=False, stderr=True)
 
 # Advances a bar: no arguments steps it by one, `(done, total)` sets both.
-type ProgressUpdate = Callable[..., None]
+ProgressUpdate: TypeAlias = Callable[..., None]
 
 
 # ---------------------------------------------------------------------------

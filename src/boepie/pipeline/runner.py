@@ -23,7 +23,7 @@ import subprocess
 import sys
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, Literal
+from typing import Any, Literal, TypeAlias
 
 from pydantic import BaseModel
 from scabha.basetypes import UNSET
@@ -154,7 +154,7 @@ def find_recipe_logs(directory: Path) -> list[Path]:
 # Optional by default and needs -I/-O/-A to go further; boepie takes the same
 # default, because Implicit and Obscure parameters are numerous, rarely what
 # an agent is looking for, and paid for on every call.
-type DetailLevel = Literal["required", "optional", "implicit", "obscure", "hidden"]
+DetailLevel: TypeAlias = Literal["required", "optional", "implicit", "obscure", "hidden"]
 
 _DETAIL_LEVELS: dict[str, ParameterCategory] = {
     "required": ParameterCategory.Required,
