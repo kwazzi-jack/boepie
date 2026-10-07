@@ -3,11 +3,8 @@
 
 from __future__ import annotations
 
-import os
 import textwrap
 from pathlib import Path
-
-import tomlkit
 
 # rich_click is a drop-in for click that renders --help through rich, so every
 # `click.option`/`click.argument` below is the real click decorator and only
@@ -15,7 +12,7 @@ import tomlkit
 # what it is: swapping the alias back is the whole uninstall.
 import rich_click as click
 
-from boepie import __version__, settings
+from boepie import __version__
 from boepie import _display as display
 from boepie._display import CliError, PlainMessage, console
 from boepie.mcp_config import (
@@ -29,8 +26,6 @@ from boepie.mcp_config import (
     server_command,
     target_named,
 )
-
-
 
 
 class _PlainErrorFormatter(click.RichHelpFormatter):
@@ -455,175 +450,3 @@ def _register_agents(
             result = TargetResult(result.name, result.status, path, result.detail)
         results.append(result)
     _report_mcp_targets(results, target_dir, command)
-
-
-def _check_known_key(key: str) -> None:
-    """Refuse a key `config get`/`set` cannot honour, naming the ones it can."""
-    if key not in settings.known_keys():
-        raise CliError(
-            f"unknown config key '{key}'. Known keys: {', '.join(sorted(settings.known_keys()))}"
-        )
-
-
-# A diagnostic rather than a remark, because running on built-in defaults is
-# not what someone reading `config show` expects to be told in passing: a
-# commented line inside the TOML block reads as part of the config, not as an
-# answer to "why is none of this in my file". Lowercase and without the
-# command, which `next_step` supplies in boepie's usual shape.
-_MISSING_FILE_HINT = "no config file yet - boepie is running on built-in defaults"
-
-
-def _warn_no_config_file() -> None:
-    """Say that nothing on disk backs what was just printed.
-
-    Always *after* the output it is about, on stderr. Both callers print a
-    payload first - `config show` a whole file's worth - and a terminal
-    leaves the reader at the bottom, so a diagnostic that goes first is the
-    one part of the run they have to scroll back for.
-    """
-    display.note(_MISSING_FILE_HINT, stderr=True)
-    display.next_step("boepie config init", stderr=True)
-
-
-@cli.group()
-def config() -> None:
-    """Manage the user config file (~/.config/boepie/config.toml)."""
-
-
-@config.command("init")
-@click.option(
-    "-f",
-    "--force",
-    is_flag=True,
-    help="Overwrite an existing config file, discarding whatever it holds.",
-)
-def config_init_cmd(force: bool) -> None:
-    """Write a fresh config file with every setting at its built-in default.
-
-    The file is a full reference: each key is present, commented with what it
-    does, so it can be edited directly instead of discovered through
-    `config set`.
-    """
-    try:
-        created_path = settings.create(force=force)
-    except FileExistsError as error:
-        raise CliError(
-            f"{error.args[0]} already exists. Edit it directly, or pass --force "
-            "to replace it with a fresh default file (your current settings "
-            "would be lost)."
-        ) from error
-
-    display.success(
-        f"{len(settings.known_keys())} settings at their defaults in:", lead="Created"
-    )
-    display.path(created_path)
-
-
-@config.command("path")
-def config_path_cmd() -> None:
-    """Print the config file's path (it may not exist yet)."""
-    display.path(settings.config_path())
-    if not settings.config_file_exists():
-        _warn_no_config_file()
-
-
-@config.command("show")
-@click.option(
-    "--sources/--no-sources",
-    default=True,
-    show_default=True,
-    help="Annotate each value with the layer it came from.",
-)
-def config_show(sources: bool) -> None:
-    """Print every setting's resolved value and where it came from.
-
-    Resolution is env var > config file > built-in default, so a value here
-    does not imply a config file exists - `--sources` (on by default) says
-    which layer actually supplied each one.
-    """
-    resolved = settings.resolve_settings()
-
-    lines: list[str] = []
-    if sources:
-        lines.append("# Resolved config: env var > config file > built-in default.")
-        lines.append(f"# Config file: {settings.config_path()}")
-
-    current_section = ""
-    for setting in resolved:
-        section, _, name = setting.key.partition(".")
-        if section != current_section:
-            lines.append("")
-            lines.append(f"[{section}]")
-            current_section = section
-        rendered = tomlkit.item(setting.value).as_string()
-        annotation = ""
-        if sources:
-            origin = setting.env_var if setting.source == "env" else setting.source
-            annotation = f"  # {origin}"
-        lines.append(f"{name} = {rendered}{annotation}")
-
-    display.toml("\n".join(lines).strip())
-
-    if not settings.config_file_exists():
-        # After the payload, not before it: this is forty-odd lines of TOML,
-        # so a warning at the top is scrolled off by its own output and the
-        # terminal leaves the reader at the bottom. Last is where it is read.
-        #
-        # On stderr, and outside the `--sources` guard. This is a fact about
-        # the run rather than an annotation on a value, so `--no-sources`
-        # must not hide it - and stdout here is valid TOML by design (see
-        # `display.toml`), so a warning printed into it would land in
-        # whatever file the output was redirected to.
-        _warn_no_config_file()
-
-
-@config.command("get")
-@click.argument("key")
-@click.option(
-    "--source", is_flag=True, help="Print which layer supplied the value too."
-)
-def config_get(key: str, source: bool) -> None:
-    """Print one setting's resolved value, e.g. `boepie config get pipeline.sources`."""
-    _check_known_key(key)
-    if not source:
-        display.plain(str(settings.get(key)))
-        return
-
-    setting = next(item for item in settings.resolve_settings() if item.key == key)
-    origin = setting.env_var if setting.source == "env" else setting.source
-    display.info(f"{setting.value} ({origin})")
-
-
-@config.command("set")
-@click.argument("key")
-@click.argument("value")
-def config_set(key: str, value: str) -> None:
-    """Set one setting and write it to the config file, e.g.
-    `boepie config set pipeline.sources cultcargo::,otherlib::`."""
-    _check_known_key(key)
-    try:
-        parsed = settings.parse_value(key, value)
-    except settings.ConfigError as error:
-        raise CliError(str(error)) from error
-
-    created = not settings.config_file_exists()
-    settings.set_value(key, parsed)
-
-    display.success(f"{key} = {parsed!r} in:", lead="Set")
-    display.path(settings.config_path())
-    if created:
-        display.info(
-            "Created that file with this key only. "
-            f"{display.command('boepie config init')} would instead write "
-            f"every key at its default."
-        )
-
-    # The write has already succeeded; an env var shadowing it is worth
-    # saying, but not worth failing the command over if resolving the other
-    # keys happens to trip on something unrelated.
-    env_var = settings.env_var_for(key)
-    if env_var in os.environ:
-        display.note(
-            f"{env_var} is set in your environment and overrides the file, "
-            f"so {key} still resolves to {settings.get(key)!r}."
-        )

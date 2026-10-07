@@ -34,8 +34,8 @@ async def test_the_server_lists_exactly_the_stimela_and_measurement_set_tools() 
     assert listed == STIMELA_TOOLS
 
 
-def test_the_command_line_offers_exactly_serve_register_and_config() -> None:
-    assert set(cli.commands) == {"serve", "register", "config"}
+def test_the_command_line_offers_exactly_serve_and_register() -> None:
+    assert set(cli.commands) == {"serve", "register"}
 
 
 def test_help_runs() -> None:

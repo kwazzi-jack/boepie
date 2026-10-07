@@ -76,7 +76,8 @@ def list_cabs(pattern: str | None = None) -> str:
     if not all_cabs:
         return skipped + (
             f"Error: no cab definitions found in the configured stimela sources "
-            f"({describe_sources()}). Check `boepie config get pipeline.sources`."
+            f"({describe_sources()}). Name a library to load in "
+            f"BOEPIE_PIPELINE_SOURCES, comma-separated."
         )
 
     if pattern:
