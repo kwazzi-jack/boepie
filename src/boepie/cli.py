@@ -186,9 +186,9 @@ def cli(quiet: bool, no_progress: bool) -> None:
 @cli.command()
 def serve() -> None:
     """Start the boepie MCP server (stdio transport)."""
-    from boepie.server import mcp
+    from boepie.server import create_server
 
-    mcp.run("stdio")
+    create_server().run("stdio")
 
 
 def _plural(count: int, noun: str, plural: str = "") -> str:

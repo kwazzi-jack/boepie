@@ -11,7 +11,7 @@ from click.testing import CliRunner
 from fastmcp import Client
 
 from boepie.cli import cli
-from boepie.server import mcp
+from boepie.server import create_server
 
 STIMELA_TOOLS = {
     "list_cabs",
@@ -29,7 +29,7 @@ STIMELA_TOOLS = {
 
 
 async def test_the_server_lists_exactly_the_stimela_and_measurement_set_tools() -> None:
-    async with Client(mcp) as client:
+    async with Client(create_server()) as client:
         listed = {tool.name for tool in await client.list_tools()}
     assert listed == STIMELA_TOOLS
 

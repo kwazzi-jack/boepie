@@ -291,7 +291,9 @@ def test_get_ms_summary_wraps_load_error_with_error_prefix(monkeypatch: pytest.M
 
 @pytest.fixture
 async def boepie_mcp_client():
-    from boepie.server import mcp as _mcp
+    from boepie.server import create_server
+
+    _mcp = create_server()
 
     async with Client(_mcp) as client:
         yield client
