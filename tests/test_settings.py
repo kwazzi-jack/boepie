@@ -3,6 +3,10 @@
 Every test isolates BOEPIE_CONFIG_DIR to a tmp_path - never touches a
 developer's real ~/.config/boepie - and clears any BOEPIE_* variable the
 schema knows about, so a developer's own environment cannot change a result.
+
+The schema holds one key, `pipeline.sources`, a list of strings. Properties
+of the layering that need a scalar, a bounded or an enumerated field have no
+subject until such a key exists.
 """
 
 from __future__ import annotations
@@ -21,6 +25,11 @@ def _isolated_config_dir(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Pat
     for key in settings.known_keys():
         monkeypatch.delenv(settings.env_var_for(key), raising=False)
     return config_dir
+
+
+def _write_config(config_dir: Path, text: str) -> None:
+    config_dir.mkdir(parents=True)
+    (config_dir / "config.toml").write_text(text, encoding="utf-8")
 
 
 # ---------------------------------------------------------------------------
@@ -45,21 +54,8 @@ def test_config_file_exists_tracks_the_file(_isolated_config_dir: Path) -> None:
     assert settings.config_file_exists() is True
 
 
-# ---------------------------------------------------------------------------
-# env_var_for
-# ---------------------------------------------------------------------------
-
-
-@pytest.mark.parametrize(
-    ("key", "expected"),
-    [
-        ("embedding.binding", "BOEPIE_EMBEDDING_BINDING"),
-        ("retrieval.default_top_k", "BOEPIE_RETRIEVAL_DEFAULT_TOP_K"),
-        ("corpus.warn_on_dotfile_title", "BOEPIE_CORPUS_WARN_ON_DOTFILE_TITLE"),
-    ],
-)
-def test_env_var_for_derives_the_variable_name(key: str, expected: str) -> None:
-    assert settings.env_var_for(key) == expected
+def test_env_var_for_derives_the_variable_name() -> None:
+    assert settings.env_var_for("pipeline.sources") == "BOEPIE_PIPELINE_SOURCES"
 
 
 # ---------------------------------------------------------------------------
@@ -67,62 +63,33 @@ def test_env_var_for_derives_the_variable_name(key: str, expected: str) -> None:
 # ---------------------------------------------------------------------------
 
 
-def test_defaults_apply_when_no_file_exists() -> None:
-    assert settings.get("embedding.binding") == "fastembed"
-    assert settings.get("retrieval.default_top_k") == 5
-    assert settings.get("mineru.device_mode") == "auto"
+def test_the_default_applies_when_no_file_exists() -> None:
+    assert settings.get("pipeline.sources") == ["cultcargo::"]
 
 
-def test_a_partial_file_overrides_only_its_own_keys(_isolated_config_dir: Path) -> None:
-    _isolated_config_dir.mkdir(parents=True)
-    (_isolated_config_dir / "config.toml").write_text(
-        '[embedding]\nbinding = "ollama"\n', encoding="utf-8"
-    )
+def test_a_file_overrides_the_default(_isolated_config_dir: Path) -> None:
+    _write_config(_isolated_config_dir, '[pipeline]\nsources = ["otherlib::"]\n')
 
-    assert settings.get("embedding.binding") == "ollama"
-    # A sibling key in the same section, untouched in the file, keeps its default.
-    assert settings.get("embedding.model") == "BAAI/bge-small-en-v1.5"
-    # An entirely different section is unaffected.
-    assert settings.get("mineru.device_mode") == "auto"
+    assert settings.get("pipeline.sources") == ["otherlib::"]
 
 
 def test_an_env_var_beats_the_file(monkeypatch: pytest.MonkeyPatch) -> None:
-    settings.set_value("embedding.binding", "ollama")
-    monkeypatch.setenv("BOEPIE_EMBEDDING_BINDING", "openai")
+    settings.set_value("pipeline.sources", ["fromfile::"])
+    monkeypatch.setenv("BOEPIE_PIPELINE_SOURCES", "fromenv::")
 
-    assert settings.get("embedding.binding") == "openai"
-
-
-def test_an_env_var_reaches_a_key_whose_name_contains_underscores(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    """Regression guard for the reason ExactNameEnvSource exists: pydantic-
-    settings' own env_nested_delimiter='_' splits this variable into
-    retrieval.default.top.k, silently leaving the default in place."""
-    monkeypatch.setenv("BOEPIE_RETRIEVAL_DEFAULT_TOP_K", "42")
-
-    assert settings.get("retrieval.default_top_k") == 42
+    assert settings.get("pipeline.sources") == ["fromenv::"]
 
 
 def test_an_unrelated_boepie_env_var_is_not_absorbed_into_a_section(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """BOEPIE_LITERATURE_DIR is a path setting, deliberately env-only and not
-    part of the schema; the delimiter-splitting source would read it as
-    literature.dir."""
-    monkeypatch.setenv("BOEPIE_LITERATURE_DIR", "/tmp/somewhere")
+    """BOEPIE_PIPELINE_DISCOVER is deliberately env-only and not part of the
+    schema; pydantic-settings' delimiter-splitting source would read it as
+    `pipeline.discover`."""
+    monkeypatch.setenv("BOEPIE_PIPELINE_DISCOVER", "0")
 
-    assert settings.get("literature.prefer_pdf") is False
-
-
-@pytest.mark.parametrize(
-    ("raw", "expected"),
-    [("1", True), ("true", True), ("yes", True), ("on", True), ("0", False), ("false", False)],
-)
-def test_env_bools_coerce(monkeypatch: pytest.MonkeyPatch, raw: str, expected: bool) -> None:
-    monkeypatch.setenv("BOEPIE_LITERATURE_PREFER_PDF", raw)
-
-    assert settings.get("literature.prefer_pdf") is expected
+    assert "discover" not in settings.load().pipeline.model_dump()
+    assert settings.get("pipeline.sources") == ["cultcargo::"]
 
 
 # ---------------------------------------------------------------------------
@@ -131,16 +98,13 @@ def test_env_bools_coerce(monkeypatch: pytest.MonkeyPatch, raw: str, expected: b
 
 
 def test_an_invalid_file_value_raises_config_error(_isolated_config_dir: Path) -> None:
-    _isolated_config_dir.mkdir(parents=True)
-    (_isolated_config_dir / "config.toml").write_text(
-        '[retrieval]\ndefault_mode = "rubbish"\n', encoding="utf-8"
-    )
+    _write_config(_isolated_config_dir, "[pipeline]\nsources = 5\n")
 
     with pytest.raises(settings.ConfigError) as caught:
         settings.load()
 
     message = str(caught.value)
-    assert "retrieval.default_mode" in message
+    assert "pipeline.sources" in message
     # The message has to name the file, since editing it is the only fix.
     assert str(settings.config_path()) in message
 
@@ -148,106 +112,60 @@ def test_an_invalid_file_value_raises_config_error(_isolated_config_dir: Path) -
 def test_a_malformed_toml_file_raises_config_error(_isolated_config_dir: Path) -> None:
     """A hand-edited file can have a syntax error, not just a bad value -
     `config init` writes a file expecting it to be edited by hand."""
-    _isolated_config_dir.mkdir(parents=True)
-    (_isolated_config_dir / "config.toml").write_text(
-        '[embedding\nbinding = "ollama"\n', encoding="utf-8"
-    )
+    _write_config(_isolated_config_dir, '[pipeline\nsources = ["cultcargo::"]\n')
 
     with pytest.raises(settings.ConfigError, match="not valid TOML"):
         settings.load()
 
 
-def test_an_invalid_env_value_raises_config_error(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setenv("BOEPIE_MINERU_BACKEND", "nonsense")
-
-    with pytest.raises(settings.ConfigError) as caught:
-        settings.load()
-
-    assert "BOEPIE_MINERU_BACKEND" in str(caught.value)
-
-
 # ---------------------------------------------------------------------------
-# parse_value
+# parse_value / set_value
 # ---------------------------------------------------------------------------
 
 
-@pytest.mark.parametrize(
-    ("key", "raw", "expected"),
-    [
-        ("literature.prefer_pdf", "true", True),
-        ("retrieval.default_top_k", "14", 14),
-        ("literature.fetch_delay", "2.5", 2.5),
-        ("mineru.device_mode", "cuda", "cuda"),
-        ("instructions.custom", "prefer wsclean", "prefer wsclean"),
-    ],
-)
-def test_parse_value_coerces_to_the_declared_type(key: str, raw: str, expected: object) -> None:
-    assert settings.parse_value(key, raw) == expected
+def test_parse_value_splits_a_list_setting() -> None:
+    parsed = settings.parse_value("pipeline.sources", "cultcargo::,otherlib::")
 
-
-def test_parse_value_rejects_a_value_outside_a_literal() -> None:
-    with pytest.raises(settings.ConfigError, match="retrieval.default_mode"):
-        settings.parse_value("retrieval.default_mode", "nonsense")
-
-
-def test_parse_value_enforces_field_constraints() -> None:
-    """A bare TypeAdapter over the annotation would accept 0 - the gt=0 lives
-    on the field, so validation has to go through the section model."""
-    with pytest.raises(settings.ConfigError, match="greater than 0"):
-        settings.parse_value("retrieval.default_top_k", "0")
-
-
-def test_parse_value_rejects_a_non_numeric_int() -> None:
-    with pytest.raises(settings.ConfigError):
-        settings.parse_value("retrieval.default_top_k", "soon")
-
-
-# ---------------------------------------------------------------------------
-# set_value
-# ---------------------------------------------------------------------------
+    assert parsed == ["cultcargo::", "otherlib::"]
 
 
 def test_set_value_creates_the_config_dir_and_file(_isolated_config_dir: Path) -> None:
     assert not _isolated_config_dir.exists()
 
-    settings.set_value("literature.prefer_pdf", True)
+    settings.set_value("pipeline.sources", ["otherlib::"])
 
     assert settings.config_path().is_file()
-    assert settings.get("literature.prefer_pdf") is True
+    assert settings.get("pipeline.sources") == ["otherlib::"]
 
 
-def test_set_value_preserves_other_keys_and_comments(_isolated_config_dir: Path) -> None:
-    """The whole reason for tomlkit over a plain rewrite: a `set` on one key
-    must not clobber a user's own comments or other settings."""
-    _isolated_config_dir.mkdir(parents=True)
-    (_isolated_config_dir / "config.toml").write_text(
-        '# my own note\n[embedding]\nbinding = "ollama"\n', encoding="utf-8"
-    )
+def test_set_value_preserves_the_users_comments(_isolated_config_dir: Path) -> None:
+    """The whole reason for tomlkit over a plain rewrite: a `set` must not
+    clobber a user's own comments."""
+    _write_config(_isolated_config_dir, '# my own note\n[pipeline]\nsources = ["a::"]\n')
 
-    settings.set_value("literature.prefer_pdf", True)
+    settings.set_value("pipeline.sources", ["b::"])
 
     raw = settings.config_path().read_text(encoding="utf-8")
     assert "# my own note" in raw
-    assert settings.get("embedding.binding") == "ollama"
-    assert settings.get("literature.prefer_pdf") is True
+    assert settings.get("pipeline.sources") == ["b::"]
 
 
 def test_set_value_overwrites_an_existing_key() -> None:
-    settings.set_value("retrieval.default_top_k", 7)
-    settings.set_value("retrieval.default_top_k", 14)
+    settings.set_value("pipeline.sources", ["first::"])
+    settings.set_value("pipeline.sources", ["second::"])
 
-    assert settings.get("retrieval.default_top_k") == 14
+    assert settings.get("pipeline.sources") == ["second::"]
 
 
 def test_set_value_keeps_the_generated_files_comments(_isolated_config_dir: Path) -> None:
     settings.create()
 
-    settings.set_value("embedding.binding", "ollama")
+    settings.set_value("pipeline.sources", ["otherlib::"])
 
     raw = settings.config_path().read_text(encoding="utf-8")
     assert "# boepie configuration." in raw
-    assert "# Embedding model, named as the chosen binding names it." in raw
-    assert settings.get("embedding.binding") == "ollama"
+    assert "# Which stimela libraries the cab and recipe tools read." in raw
+    assert settings.get("pipeline.sources") == ["otherlib::"]
 
 
 # ---------------------------------------------------------------------------
@@ -260,9 +178,8 @@ def test_create_writes_every_known_key(_isolated_config_dir: Path) -> None:
 
     raw = created.read_text(encoding="utf-8")
     for key in settings.known_keys():
-        assert raw.count(f"\n{key.partition('.')[2]} = ") >= 1, key
-    for section in ("embedding", "retrieval", "literature", "corpus", "mineru"):
-        assert f"[{section}]" in raw
+        assert raw.count(f"\n{key.partition('.')[2]} = ") == 1, key
+    assert "[pipeline]" in raw
 
 
 def test_create_writes_values_equal_to_the_defaults(_isolated_config_dir: Path) -> None:
@@ -278,21 +195,21 @@ def test_create_writes_values_equal_to_the_defaults(_isolated_config_dir: Path) 
 
 def test_create_refuses_to_overwrite_without_force(_isolated_config_dir: Path) -> None:
     settings.create()
-    settings.set_value("embedding.binding", "ollama")
+    settings.set_value("pipeline.sources", ["otherlib::"])
 
     with pytest.raises(FileExistsError):
         settings.create()
 
-    assert settings.get("embedding.binding") == "ollama"
+    assert settings.get("pipeline.sources") == ["otherlib::"]
 
 
 def test_create_with_force_replaces_the_file(_isolated_config_dir: Path) -> None:
     settings.create()
-    settings.set_value("embedding.binding", "ollama")
+    settings.set_value("pipeline.sources", ["otherlib::"])
 
     settings.create(force=True)
 
-    assert settings.get("embedding.binding") == "fastembed"
+    assert settings.get("pipeline.sources") == ["cultcargo::"]
 
 
 def test_render_default_config_documents_each_key(_isolated_config_dir: Path) -> None:
@@ -307,6 +224,15 @@ def test_render_default_config_documents_each_key(_isolated_config_dir: Path) ->
         assert description.split()[0] in rendered, key
 
 
+def test_a_generated_config_file_renders_a_list_setting_as_an_array(
+    _isolated_config_dir: Path,
+) -> None:
+    settings.create()
+
+    raw = settings.config_path().read_text(encoding="utf-8")
+    assert 'sources = ["cultcargo::"]' in raw
+
+
 # ---------------------------------------------------------------------------
 # resolve_settings: the provenance behind `config show`
 # ---------------------------------------------------------------------------
@@ -315,22 +241,28 @@ def test_render_default_config_documents_each_key(_isolated_config_dir: Path) ->
 def test_resolve_settings_reports_default_when_nothing_is_set() -> None:
     by_key = {item.key: item for item in settings.resolve_settings()}
 
-    assert by_key["embedding.binding"].source == "default"
-    assert by_key["embedding.binding"].value == "fastembed"
+    assert by_key["pipeline.sources"].source == "default"
+    assert by_key["pipeline.sources"].value == ["cultcargo::"]
 
 
-def test_resolve_settings_reports_file_and_env_separately(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    settings.set_value("embedding.binding", "ollama")
-    monkeypatch.setenv("BOEPIE_MINERU_BACKEND", "vlm-engine")
+def test_resolve_settings_reports_a_file_value_as_file() -> None:
+    settings.set_value("pipeline.sources", ["otherlib::"])
 
     by_key = {item.key: item for item in settings.resolve_settings()}
 
-    assert by_key["embedding.binding"].source == "file"
-    assert by_key["mineru.backend"].source == "env"
-    assert by_key["mineru.backend"].env_var == "BOEPIE_MINERU_BACKEND"
-    assert by_key["retrieval.default_mode"].source == "default"
+    assert by_key["pipeline.sources"].source == "file"
+
+
+def test_resolve_settings_reports_an_env_value_as_env(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    settings.set_value("pipeline.sources", ["otherlib::"])
+    monkeypatch.setenv("BOEPIE_PIPELINE_SOURCES", "fromenv::")
+
+    by_key = {item.key: item for item in settings.resolve_settings()}
+
+    assert by_key["pipeline.sources"].source == "env"
+    assert by_key["pipeline.sources"].env_var == "BOEPIE_PIPELINE_SOURCES"
 
 
 def test_resolve_settings_covers_every_known_key() -> None:
@@ -338,17 +270,12 @@ def test_resolve_settings_covers_every_known_key() -> None:
 
 
 # ---------------------------------------------------------------------------
-# known_keys / field_for
+# known_keys / field_for / list settings
 # ---------------------------------------------------------------------------
 
 
-def test_known_keys_covers_every_section_field() -> None:
-    keys = settings.known_keys()
-
-    assert "embedding.binding" in keys
-    assert "mineru.device_mode" in keys
-    assert "instructions.custom" in keys
-    assert len(keys) == len(set(keys))
+def test_known_keys_are_exactly_the_pipeline_section() -> None:
+    assert settings.known_keys() == ["pipeline.sources"]
 
 
 def test_field_for_rejects_an_unknown_key() -> None:
@@ -356,23 +283,8 @@ def test_field_for_rejects_an_unknown_key() -> None:
         settings.field_for("nonsense.key")
 
 
-# ---------------------------------------------------------------------------
-# List-valued settings
-#
-# `pipeline.sources` is the first key that is not a scalar. TOML holds it as
-# an array, but a shell argument and an environment variable can only be one
-# string, so both of those layers split on commas before pydantic sees them.
-# ---------------------------------------------------------------------------
-
-
-def test_is_list_setting_distinguishes_lists_from_scalars() -> None:
+def test_is_list_setting_recognises_a_list() -> None:
     assert settings.is_list_setting("pipeline.sources")
-    assert not settings.is_list_setting("corpus.keep_original")
-    assert not settings.is_list_setting("embedding.binding")
-
-
-def test_pipeline_sources_defaults_to_cultcargo() -> None:
-    assert settings.get("pipeline.sources") == ["cultcargo::"]
 
 
 def test_a_list_setting_splits_a_comma_separated_env_var(
@@ -391,53 +303,9 @@ def test_a_list_setting_env_var_drops_empty_items(
     assert settings.load().pipeline.sources == ["cultcargo::"]
 
 
-def test_parse_value_splits_a_list_setting() -> None:
-    parsed = settings.parse_value("pipeline.sources", "cultcargo::,otherlib::")
-
-    assert parsed == ["cultcargo::", "otherlib::"]
-
-
 def test_set_value_round_trips_a_list_setting(_isolated_config_dir: Path) -> None:
     settings.set_value("pipeline.sources", ["cultcargo::", "otherlib::"])
 
     assert settings.get("pipeline.sources") == ["cultcargo::", "otherlib::"]
     raw = settings.config_path().read_text(encoding="utf-8")
     assert "otherlib::" in raw
-
-
-def test_a_generated_config_file_renders_a_list_setting_as_an_array(
-    _isolated_config_dir: Path,
-) -> None:
-    settings.create()
-
-    raw = settings.config_path().read_text(encoding="utf-8")
-    assert 'sources = ["cultcargo::"]' in raw
-
-
-# ---------------------------------------------------------------------------
-# deferred sections: declared for future development, honoured by nothing
-# ---------------------------------------------------------------------------
-
-
-def test_a_deferred_section_is_absent_from_every_config_surface() -> None:
-    """`sync` is declared and read by nothing - no staleness check, no nudge,
-    no version lookup. A setting the user can change and boepie then ignores
-    reads as a broken switch rather than an absent feature, so it appears in
-    no listing and no generated file."""
-    assert settings.is_deferred_section("sync")
-
-    assert not any(key.startswith("sync.") for key in settings.known_keys())
-    assert not any(item.key.startswith("sync.") for item in settings.resolve_settings())
-    assert "[sync]" not in settings.render_default_config()
-
-
-def test_a_deferred_section_is_still_declared_in_the_schema() -> None:
-    """Hidden, not deleted: the shape of the setting is the decision that was
-    made, and re-deriving it later is the expensive part."""
-    assert "sync" in settings.BoepieSettings.model_fields
-    assert settings.BoepieSettings().sync.check_interval_days == 7
-
-
-def test_deferred_key_recognises_a_key_in_a_deferred_section() -> None:
-    assert settings.deferred_key("sync.auto_sync")
-    assert not settings.deferred_key("embedding.binding")

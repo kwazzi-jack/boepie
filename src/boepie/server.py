@@ -14,11 +14,6 @@ from boepie.pipeline.cabs import (
     get_cab_schema,
     list_cabs,
 )
-from boepie.tools.corpus import list_corpus
-from boepie.tools.docs import read_docs, search_docs
-from boepie.tools.context import search_context
-from boepie.tools.literature import read_literature, search_literature
-from boepie.tools.notes import read_notes, search_notes
 from boepie.pipeline.measurement_set import (
     get_ms_fields,
     get_ms_info,
@@ -211,23 +206,6 @@ mcp.tool(list_cabs)
 mcp.tool(get_cab_docs)
 mcp.tool(get_cab_schema)
 mcp.tool(get_cab_params)
-
-# -- Knowledge bundle tools --
-mcp.tool(search_context)
-
-# -- Docs tools --
-mcp.tool(search_docs)
-mcp.tool(read_docs)
-
-# -- Literature tools --
-mcp.tool(search_literature)
-mcp.tool(read_literature)
-
-# -- Notes tools --
-mcp.tool(search_notes)
-mcp.tool(read_notes)
-
-mcp.tool(list_corpus)
 
 # -- Recipe tools --
 mcp.tool(list_recipes)

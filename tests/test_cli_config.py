@@ -8,10 +8,10 @@ change a result.
 
 from __future__ import annotations
 
-import tomllib
 from pathlib import Path
 
 import pytest
+import tomlkit
 from click.testing import CliRunner
 
 from boepie import cli, settings
@@ -45,30 +45,30 @@ def test_config_create_writes_a_full_default_file(
     config_file = _isolated_config_dir / "config.toml"
     assert config_file.is_file()
     raw = config_file.read_text(encoding="utf-8")
-    assert "[embedding]" in raw
-    assert 'binding = "fastembed"' in raw
+    assert "[pipeline]" in raw
+    assert 'sources = ["cultcargo::"]' in raw
 
 
 def test_config_create_refuses_an_existing_file(runner: CliRunner) -> None:
     runner.invoke(cli.cli, ["config", "init"])
-    settings.set_value("embedding.binding", "ollama")
+    settings.set_value("pipeline.sources", ["otherlib::"])
 
     result = runner.invoke(cli.cli, ["config", "init"])
 
     assert result.exit_code != 0
     assert "--force" in result.output
     # The refusal has to actually protect the file.
-    assert settings.get("embedding.binding") == "ollama"
+    assert settings.get("pipeline.sources") == ["otherlib::"]
 
 
 def test_config_create_force_overwrites(runner: CliRunner) -> None:
     runner.invoke(cli.cli, ["config", "init"])
-    settings.set_value("embedding.binding", "ollama")
+    settings.set_value("pipeline.sources", ["otherlib::"])
 
     result = runner.invoke(cli.cli, ["config", "init", "--force"])
 
     assert result.exit_code == 0, result.output
-    assert settings.get("embedding.binding") == "fastembed"
+    assert settings.get("pipeline.sources") == ["cultcargo::"]
 
 
 def test_config_create_output_does_not_change_resolved_settings(runner: CliRunner) -> None:
@@ -121,11 +121,11 @@ def test_config_show_prints_section_headers_and_defaults(runner: CliRunner) -> N
     result = runner.invoke(cli.cli, ["config", "show"])
 
     assert result.exit_code == 0, result.output
-    # Regression guard: rich.Console.print() parses '[embedding]' as markup
+    # Regression guard: rich.Console.print() parses '[pipeline]' as markup
     # (an unknown style tag) unless the command disables it - this must
     # actually appear in the rendered output, not be silently swallowed.
-    assert "[embedding]" in result.output
-    assert 'binding = "fastembed"' in result.output
+    assert "[pipeline]" in result.output
+    assert 'sources = ["cultcargo::"]' in result.output
 
 
 def test_config_show_warns_when_no_file_backs_the_values(runner: CliRunner) -> None:
@@ -147,14 +147,14 @@ def test_config_show_warns_when_no_file_backs_the_values(runner: CliRunner) -> N
 def test_config_show_warns_after_the_settings_not_before_them(
     runner: CliRunner,
 ) -> None:
-    """`config show` prints forty-odd lines, so a warning at the top is
+    """`config show` can print many lines, so a warning at the top is
     scrolled off by its own output. A terminal leaves the reader at the
     bottom, which is where the one line they have to act on belongs."""
     result = runner.invoke(cli.cli, ["config", "show"])
 
     assert result.exit_code == 0, result.output
     combined = result.output
-    assert combined.index("[instructions]") < combined.index("warning: no config file")
+    assert combined.index("[pipeline]") < combined.index("warning: no config file")
 
 
 def test_config_show_keeps_the_warning_out_of_its_toml(runner: CliRunner) -> None:
@@ -166,7 +166,7 @@ def test_config_show_keeps_the_warning_out_of_its_toml(runner: CliRunner) -> Non
     assert result.exit_code == 0, result.output
     assert "warning:" not in result.stdout
     assert "hint:" not in result.stdout
-    assert tomllib.loads(result.stdout)["embedding"]["binding"] == "fastembed"
+    assert tomlkit.parse(result.stdout)["pipeline"]["sources"] == ["cultcargo::"]
 
 
 def test_config_show_no_sources_still_warns(runner: CliRunner) -> None:
@@ -189,24 +189,24 @@ def test_config_show_does_not_warn_once_the_file_exists(runner: CliRunner) -> No
 
 
 def test_config_show_marks_file_backed_values(runner: CliRunner) -> None:
-    settings.set_value("embedding.binding", "ollama")
+    settings.set_value("pipeline.sources", ["otherlib::"])
 
     result = runner.invoke(cli.cli, ["config", "show"])
 
     assert result.exit_code == 0, result.output
-    assert 'binding = "ollama"  # file' in result.output
+    assert 'sources = ["otherlib::"]  # file' in result.output
     assert "No config file yet" not in result.output
 
 
 def test_config_show_names_the_variable_behind_an_env_backed_value(
     runner: CliRunner, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    monkeypatch.setenv("BOEPIE_RETRIEVAL_DEFAULT_TOP_K", "42")
+    monkeypatch.setenv("BOEPIE_PIPELINE_SOURCES", "fromenv::")
 
     result = runner.invoke(cli.cli, ["config", "show"])
 
     assert result.exit_code == 0, result.output
-    assert "default_top_k = 42  # BOEPIE_RETRIEVAL_DEFAULT_TOP_K" in result.output
+    assert 'sources = ["fromenv::"]  # BOEPIE_PIPELINE_SOURCES' in result.output
 
 
 def test_config_show_no_sources_prints_plain_toml(runner: CliRunner) -> None:
@@ -214,7 +214,7 @@ def test_config_show_no_sources_prints_plain_toml(runner: CliRunner) -> None:
 
     assert result.exit_code == 0, result.output
     assert "#" not in result.output
-    assert 'binding = "fastembed"' in result.output
+    assert 'sources = ["cultcargo::"]' in result.output
 
 
 # ---------------------------------------------------------------------------
@@ -223,21 +223,21 @@ def test_config_show_no_sources_prints_plain_toml(runner: CliRunner) -> None:
 
 
 def test_config_get_prints_the_resolved_value(runner: CliRunner) -> None:
-    result = runner.invoke(cli.cli, ["config", "get", "mineru.backend"])
+    result = runner.invoke(cli.cli, ["config", "get", "pipeline.sources"])
 
     assert result.exit_code == 0, result.output
-    assert result.output.strip() == "pipeline"
+    assert result.output.strip() == "['cultcargo::']"
 
 
 def test_config_get_source_reports_the_layer(
     runner: CliRunner, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    monkeypatch.setenv("BOEPIE_MINERU_BACKEND", "vlm-engine")
+    monkeypatch.setenv("BOEPIE_PIPELINE_SOURCES", "fromenv::")
 
-    result = runner.invoke(cli.cli, ["config", "get", "mineru.backend", "--source"])
+    result = runner.invoke(cli.cli, ["config", "get", "pipeline.sources", "--source"])
 
     assert result.exit_code == 0, result.output
-    assert result.output.strip() == "vlm-engine (BOEPIE_MINERU_BACKEND)"
+    assert result.output.strip() == "['fromenv::'] (BOEPIE_PIPELINE_SOURCES)"
 
 
 def test_config_get_rejects_an_unknown_key(runner: CliRunner) -> None:
@@ -253,29 +253,11 @@ def test_config_get_rejects_an_unknown_key(runner: CliRunner) -> None:
 
 
 def test_config_set_writes_and_get_reads_it_back(runner: CliRunner) -> None:
-    set_result = runner.invoke(cli.cli, ["config", "set", "literature.prefer_pdf", "true"])
+    set_result = runner.invoke(cli.cli, ["config", "set", "pipeline.sources", "a::,b::"])
     assert set_result.exit_code == 0, set_result.output
 
-    get_result = runner.invoke(cli.cli, ["config", "get", "literature.prefer_pdf"])
-    assert get_result.output.strip() == "True"
-
-
-@pytest.mark.parametrize(
-    ("key", "raw_value", "expected"),
-    [
-        ("literature.prefer_pdf", "true", True),
-        ("retrieval.default_top_k", "14", 14),
-        ("literature.fetch_delay", "2.5", 2.5),
-        ("mineru.device_mode", "cuda", "cuda"),
-    ],
-)
-def test_config_set_coerces_value_types(
-    runner: CliRunner, key: str, raw_value: str, expected: object
-) -> None:
-    result = runner.invoke(cli.cli, ["config", "set", key, raw_value])
-
-    assert result.exit_code == 0, result.output
-    assert settings.get(key) == expected
+    get_result = runner.invoke(cli.cli, ["config", "get", "pipeline.sources"])
+    assert get_result.output.strip() == "['a::', 'b::']"
 
 
 def test_config_set_rejects_an_unknown_key(runner: CliRunner) -> None:
@@ -285,43 +267,28 @@ def test_config_set_rejects_an_unknown_key(runner: CliRunner) -> None:
     assert "unknown config key" in result.output
 
 
-def test_config_refuses_a_key_reserved_for_future_development(
-    runner: CliRunner,
+def test_config_set_rejects_a_value_the_schema_refuses(
+    runner: CliRunner, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """`sync.*` is declared in the schema and read by nothing, so setting it
-    would change no behaviour. That is a different problem from a typo and
-    needs a different sentence: "unknown key" would send someone hunting a
-    spelling mistake that is not there."""
-    for argv in (
-        ["config", "set", "sync.check_interval_days", "14"],
-        ["config", "get", "sync.check_interval_days"],
-    ):
-        result = runner.invoke(cli.cli, argv)
-
-        assert result.exit_code != 0, result.output
-        assert "future development" in result.output
-        assert "unknown config key" not in result.output
-
-
-def test_config_set_rejects_a_value_the_schema_refuses(runner: CliRunner) -> None:
     """The bad value must be caught before it reaches the file, or every
-    later command fails on a file the user cannot easily connect to this."""
-    result = runner.invoke(cli.cli, ["config", "set", "retrieval.default_mode", "nonsense"])
+    later command fails on a file the user cannot easily connect to this.
+    `pipeline.sources` accepts any list of strings, so the refusal is forced
+    by a schema that rejects one."""
+
+    def refuse(key: str, raw: str) -> list[str]:
+        raise settings.ConfigError(f"{key}: refused")
+
+    monkeypatch.setattr(settings, "parse_value", refuse)
+
+    result = runner.invoke(cli.cli, ["config", "set", "pipeline.sources", "a::"])
 
     assert result.exit_code != 0
-    assert "retrieval.default_mode" in result.output
+    assert "pipeline.sources: refused" in result.output
     assert not settings.config_file_exists()
 
 
-def test_config_set_enforces_field_constraints(runner: CliRunner) -> None:
-    result = runner.invoke(cli.cli, ["config", "set", "retrieval.default_top_k", "0"])
-
-    assert result.exit_code != 0
-    assert settings.get("retrieval.default_top_k") == 5
-
-
 def test_config_set_notes_that_it_created_the_file(runner: CliRunner) -> None:
-    result = runner.invoke(cli.cli, ["config", "set", "literature.prefer_pdf", "true"])
+    result = runner.invoke(cli.cli, ["config", "set", "pipeline.sources", "a::"])
 
     assert result.exit_code == 0, result.output
     assert "boepie config init" in result.output
@@ -332,27 +299,25 @@ def test_config_set_warns_when_an_env_var_shadows_the_write(
 ) -> None:
     """Silently writing a value the environment overrides is exactly the
     confusion `config show`'s sources exist to prevent."""
-    monkeypatch.setenv("BOEPIE_EMBEDDING_BINDING", "openai")
+    monkeypatch.setenv("BOEPIE_PIPELINE_SOURCES", "fromenv::")
 
-    result = runner.invoke(cli.cli, ["config", "set", "embedding.binding", "ollama"])
+    result = runner.invoke(cli.cli, ["config", "set", "pipeline.sources", "fromfile::"])
 
     assert result.exit_code == 0, result.output
     # Substrings chosen to survive rich's line wrapping of the prose between them.
-    assert "BOEPIE_EMBEDDING_BINDING" in result.output
-    assert "'openai'" in result.output
-    assert settings.get("embedding.binding") == "openai"
+    assert "BOEPIE_PIPELINE_SOURCES" in result.output
+    assert "'fromenv::'" in result.output
+    assert settings.get("pipeline.sources") == ["fromenv::"]
 
 
 def test_config_set_preserves_a_bracketed_value_through_rich_markup(runner: CliRunner) -> None:
     """Regression guard for the same markup-escaping issue as config show:
     the confirmation message must not swallow a literal '[' in the value."""
-    result = runner.invoke(
-        cli.cli, ["config", "set", "instructions.custom", "prefer [wsclean] over casa.clean"]
-    )
+    result = runner.invoke(cli.cli, ["config", "set", "pipeline.sources", "lib[extra]::"])
 
     assert result.exit_code == 0, result.output
-    assert "prefer [wsclean] over casa.clean" in result.output
-    assert settings.get("instructions.custom") == "prefer [wsclean] over casa.clean"
+    assert "lib[extra]::" in result.output
+    assert settings.get("pipeline.sources") == ["lib[extra]::"]
 
 
 # ---------------------------------------------------------------------------
