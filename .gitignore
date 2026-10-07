@@ -48,18 +48,19 @@ image-sources.txt
 *.tar.gz
 *.zip
 
-# Stimela Files
+# Stimela Files. Recipe YAML is ignored only at the root, where scratch
+# recipes land; YAML below it (the pack, the CI workflow) is part of boepie.
 stimela.config.deps
 stimela.recipe.deps
-*.yml
+/*.yml
 
 # Agent Files
 GEMINI.md
 AGENTS.md
 CLAUDE.md
 
-# LaTeX
-*.bib
+# LaTeX, at the root only
+/*.bib
 
 # Dev-stuff
 GITCONV.md
