@@ -13,9 +13,8 @@ from typing import Any
 
 from pydantic import BaseModel, Field
 
-from boepie.pipeline.ms import MSInfo
 from boepie.pipeline._table import write_csv
-
+from boepie.pipeline.ms import MSInfo
 
 # Section aliases the AI can ask for by intent, expanding to the
 # MSInfo.__display_groups__ keys they group. "physical" covers
@@ -25,8 +24,15 @@ from boepie.pipeline._table import write_csv
 # group keys are freely mixable in a single call.
 _SECTION_ALIASES: dict[str, list[str]] = {
     "physical": [
-        "observation", "array", "frequency", "data_dimensions",
-        "temporal", "spatial", "polarization", "data_quality", "uv_coverage",
+        "observation",
+        "array",
+        "frequency",
+        "data_dimensions",
+        "temporal",
+        "spatial",
+        "polarization",
+        "data_quality",
+        "uv_coverage",
     ],
     "data": ["data_columns", "file_info", "software", "scan_state"],
 }
@@ -76,7 +82,9 @@ def _load(ms_path: str) -> MSInfo | str:
     except ValueError as exc:
         return f"{_collapse(str(exc))}. Check the path and try again."
     except Exception as exc:
-        return f"failed to read MS '{ms_path}': {_collapse(str(exc))}. Check the path and try again."
+        return (
+            f"failed to read MS '{ms_path}': {_collapse(str(exc))}. Check the path and try again."
+        )
 
 
 def get_ms_summary(ms_path: str) -> str:
@@ -120,7 +128,11 @@ def get_ms_info(input: GetMsInfoInput) -> str:
     field names, the same vocabulary ``get_ms_fields`` uses.
     """
     if input.sections:
-        unknown = [key for key in input.sections if key not in _ALL_SECTION_KEYS and key not in _SECTION_ALIASES]
+        unknown = [
+            key
+            for key in input.sections
+            if key not in _ALL_SECTION_KEYS and key not in _SECTION_ALIASES
+        ]
         if unknown:
             return f"Error: unknown section(s) {', '.join(unknown)}. Valid: {_VALID_SECTIONS_HINT}."
         selected = _expand_sections(input.sections)
@@ -136,11 +148,14 @@ def get_ms_info(input: GetMsInfoInput) -> str:
 class GetMsFieldsInput(BaseModel):
     ms_paths: list[str] = Field(description="One or more MeasurementSet paths to query.")
     fields: list[str] = Field(
-        description="MSInfo field names or fnmatch patterns, e.g. ['telescope', 'number_of_*', '*frequency*']."
+        description=(
+            "MSInfo field names or fnmatch patterns,"
+            " e.g. ['telescope', 'number_of_*', '*frequency*']."
+        )
     )
 
 
-def _serialise_field_value(value: Any) -> str:
+def _serialise_field_value(value: object) -> str:
     """Flatten one field value to a single CSV cell."""
     if value is None:
         return "null"
@@ -200,11 +215,13 @@ def get_ms_fields(input: GetMsFieldsInput) -> str:
             continue
 
         for field_name in field_columns:
-            rows.append({
-                "ms": ms_path,
-                "field": field_name,
-                "value": _serialise_field_value(getattr(info, field_name, None)),
-            })
+            rows.append(
+                {
+                    "ms": ms_path,
+                    "field": field_name,
+                    "value": _serialise_field_value(getattr(info, field_name, None)),
+                }
+            )
         if field_columns:
             shown_ms.add(ms_path)
 

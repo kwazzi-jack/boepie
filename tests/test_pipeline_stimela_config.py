@@ -208,13 +208,9 @@ def _install_fake_library(root: Path, package: str) -> None:
     )
     dist_info = root / f"{package}-0.1.0.dist-info"
     dist_info.mkdir()
-    (dist_info / "METADATA").write_text(
-        f"Metadata-Version: 2.1\nName: {package}\nVersion: 0.1.0\n"
-    )
+    (dist_info / "METADATA").write_text(f"Metadata-Version: 2.1\nName: {package}\nVersion: 0.1.0\n")
     (dist_info / "RECORD").write_text(
-        f"{package}/__init__.py,,\n"
-        f"{package}/recipes/__init__.py,,\n"
-        f"{package}/recipes/tron.yml,,\n"
+        f"{package}/__init__.py,,\n{package}/recipes/__init__.py,,\n{package}/recipes/tron.yml,,\n"
     )
 
 
@@ -298,9 +294,7 @@ def _install_broken_library(root: Path, package: str) -> None:
     )
     dist_info = root / f"{package}-0.1.0.dist-info"
     dist_info.mkdir()
-    (dist_info / "METADATA").write_text(
-        f"Metadata-Version: 2.1\nName: {package}\nVersion: 0.1.0\n"
-    )
+    (dist_info / "METADATA").write_text(f"Metadata-Version: 2.1\nName: {package}\nVersion: 0.1.0\n")
     (dist_info / "RECORD").write_text(
         f"{package}/__init__.py,,\n"
         f"{package}/recipes/__init__.py,,\n"
@@ -399,9 +393,7 @@ def test_a_failed_load_is_remembered_rather_than_repeated(
 ):
     """The load costs the same ten seconds whether it succeeds or fails, and
     nothing about an installed source changes while the process runs."""
-    monkeypatch.setattr(
-        stimela_config_module, "PIPELINE_SOURCES", ["boepienosuchlib.recipes::"]
-    )
+    monkeypatch.setattr(stimela_config_module, "PIPELINE_SOURCES", ["boepienosuchlib.recipes::"])
     monkeypatch.setattr(stimela_config_module, "_BASE_CONFIGS", {})
 
     with pytest.raises(StimelaConfigError) as first:

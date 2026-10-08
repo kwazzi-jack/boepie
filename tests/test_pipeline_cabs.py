@@ -27,11 +27,11 @@ from boepie.pipeline.cabs import (
     list_cabs,
 )
 from boepie.pipeline.runner import load_cab_schema
-from boepie.pipeline.stimela_config import loaded_config
+from boepie.pipeline.stimela_config import LoadedConfig, loaded_config
 
 
 @pytest.fixture(scope="session")
-def library_config():
+def library_config() -> LoadedConfig:
     """The configured stimela libraries, loaded once for the whole session."""
     return loaded_config()
 
@@ -46,27 +46,27 @@ def library_config():
 # ---------------------------------------------------------------------------
 
 
-def test_quartical_exposes_its_nested_parameter_groups(library_config):
+def test_quartical_exposes_its_nested_parameter_groups(library_config: LoadedConfig):
     schema = load_cab_schema("quartical", config=library_config)
     assert schema.inputs, "quartical resolved to an empty schema"
     assert "input_ms.path" in schema.inputs
 
 
-def test_a_nested_group_member_keeps_its_dtype_and_description(library_config):
+def test_a_nested_group_member_keeps_its_dtype_and_description(library_config: LoadedConfig):
     schema = load_cab_schema("quartical", config=library_config)
     param = schema.inputs["input_ms.data_column"]
     assert param.dtype == "str"
     assert param.info
 
 
-def test_wsclean_exposes_its_multi_group(library_config):
+def test_wsclean_exposes_its_multi_group(library_config: LoadedConfig):
     schema = load_cab_schema("wsclean", detail="obscure", config=library_config)
     assert "multi.chan" in schema.inputs
 
 
 def test_a_cab_that_declares_inputs_never_projects_to_an_empty_schema(
-    library_config,
-):
+    library_config: LoadedConfig,
+) -> None:
     """No cab loses every parameter on the way through the projection.
 
     An empty schema was how the old reader failed - silently, and only for
@@ -85,9 +85,7 @@ def test_a_cab_that_declares_inputs_never_projects_to_an_empty_schema(
         if not declared:
             continue
         try:
-            schema = load_cab_schema(
-                definition.name, detail="hidden", config=library_config
-            )
+            schema = load_cab_schema(definition.name, detail="hidden", config=library_config)
         except Exception:
             # A cab stimela itself rejects is a separate concern, covered in
             # test_pipeline_stimela_config.py.
@@ -102,7 +100,7 @@ def test_a_cab_that_declares_inputs_never_projects_to_an_empty_schema(
 # ---------------------------------------------------------------------------
 
 
-def test_detail_levels_are_nested(library_config):
+def test_detail_levels_are_nested(library_config: LoadedConfig):
     levels = ["required", "optional", "implicit", "obscure", "hidden"]
     seen: list[set[str]] = [
         set(load_cab_schema("wsclean", detail=level, config=library_config).inputs)
@@ -112,12 +110,12 @@ def test_detail_levels_are_nested(library_config):
         assert narrower <= wider
 
 
-def test_default_detail_hides_obscure_parameters(library_config):
+def test_default_detail_hides_obscure_parameters(library_config: LoadedConfig):
     default = load_cab_schema("wsclean", config=library_config)
     assert "multi.chan" not in default.inputs
 
 
-def test_required_detail_keeps_only_required_inputs(library_config):
+def test_required_detail_keeps_only_required_inputs(library_config: LoadedConfig):
     schema = load_cab_schema("wsclean", detail="required", config=library_config)
     assert schema.inputs
     assert all(param.required for param in schema.inputs.values())
@@ -128,25 +126,23 @@ def test_required_detail_keeps_only_required_inputs(library_config):
 # ---------------------------------------------------------------------------
 
 
-def test_an_unset_default_is_none_not_the_scabha_sentinel(library_config):
+def test_an_unset_default_is_none_not_the_scabha_sentinel(library_config: LoadedConfig):
     """scabha marks 'no default' with the UNSET *class*, not None.
 
     Read naively it renders into MCP output as the literal text
     `<class 'scabha.basetypes.UNSET'>`.
     """
     schema = load_cab_schema("wsclean", detail="hidden", config=library_config)
-    leaked = [
-        name for name, param in schema.inputs.items() if "UNSET" in str(param.default)
-    ]
+    leaked = [name for name, param in schema.inputs.items() if "UNSET" in str(param.default)]
     assert not leaked
 
 
-def test_an_implicit_output_reports_the_value_it_takes(library_config):
+def test_an_implicit_output_reports_the_value_it_takes(library_config: LoadedConfig):
     schema = load_cab_schema("wsclean", detail="implicit", config=library_config)
     assert schema.outputs["source-list"].implicit
 
 
-def test_every_parameter_carries_a_category(library_config):
+def test_every_parameter_carries_a_category(library_config: LoadedConfig):
     schema = load_cab_schema("wsclean", detail="hidden", config=library_config)
     categories = {param.category for param in schema.inputs.values()}
     assert categories <= {"required", "optional", "implicit", "obscure", "hidden"}
@@ -171,18 +167,14 @@ def test_get_cab_schema_reports_an_unknown_cab_without_raising():
 
 
 def test_get_cab_docs_restricted_to_params_returns_only_those():
-    output = get_cab_docs(
-        GetCabDocsInput(cab_name="wsclean", params=["ms", "niter"])
-    )
+    output = get_cab_docs(GetCabDocsInput(cab_name="wsclean", params=["ms", "niter"]))
     assert "ms" in output
     assert "niter" in output
     assert "auto-threshold" not in output
 
 
 def test_get_cab_docs_reaches_a_nested_param_by_its_dotted_name():
-    output = get_cab_docs(
-        GetCabDocsInput(cab_name="quartical", params=["input_ms.path"])
-    )
+    output = get_cab_docs(GetCabDocsInput(cab_name="quartical", params=["input_ms.path"]))
     assert "input_ms.path" in output
 
 

@@ -10,6 +10,8 @@ from __future__ import annotations
 
 import subprocess
 
+import pytest
+
 from boepie.pipeline import runner
 
 
@@ -43,21 +45,19 @@ def test_a_timeout_message_is_what_the_caller_renders() -> None:
 def test_a_timeout_keeps_whatever_the_child_managed_to_write() -> None:
     """The partial output is the only clue to where a run got stuck, and
     `TimeoutExpired` carries it as bytes rather than text."""
-    result = runner._run(
-        ["sh", "-c", "echo started work; sleep 5"], timeout=1
-    )
+    result = runner._run(["sh", "-c", "echo started work; sleep 5"], timeout=1)
 
     assert "started work" in result.stdout
 
 
-def test_a_child_cannot_read_the_terminal(monkeypatch) -> None:
+def test_a_child_cannot_read_the_terminal(monkeypatch: pytest.MonkeyPatch) -> None:
     """A child that decides to prompt must fail immediately rather than wait
     on a terminal that may not be there at all - under MCP there is nobody to
     answer it, and behind captured output a silent prompt is
     indistinguishable from a hang."""
     recorded: dict[str, object] = {}
 
-    def _record(args, **kwargs):
+    def _record(args: list[str], **kwargs: object) -> subprocess.CompletedProcess[str]:
         recorded.update(kwargs)
         return subprocess.CompletedProcess(args, 0, "", "")
 

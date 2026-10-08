@@ -55,7 +55,7 @@ def _named_identifiers(text: str) -> set[str]:
 
 @pytest.mark.parametrize("holding", HOLDINGS, ids=lambda holding: type(holding).__name__)
 def test_every_stimela_tool_is_described(holding: KennisHolding) -> None:
-    assert STIMELA_TOOLS <= _named_identifiers(instructions_for(holding))
+    assert _named_identifiers(instructions_for(holding)) >= STIMELA_TOOLS
 
 
 @pytest.mark.parametrize("holding", NOT_HELD, ids=lambda holding: type(holding).__name__)

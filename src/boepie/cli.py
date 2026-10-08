@@ -78,7 +78,7 @@ _HELP_CONFIG = click.RichHelpConfiguration(
 _ALL = "all"
 
 
-class CollectionList(click.ParamType):
+class CollectionList(click.ParamType[tuple[str, ...]]):
     """A comma-separated list of names from a closed set, or `all`.
 
     Comma rather than a repeatable flag because the names are a
@@ -96,7 +96,9 @@ class CollectionList(click.ParamType):
     def get_metavar(self, *_args: object, **_kwargs: object) -> str:
         return f"[{'|'.join((*self.choices, _ALL))}]"
 
-    def convert(self, value, param, ctx) -> tuple[str, ...]:
+    def convert(
+        self, value: object, param: click.Parameter | None, ctx: click.Context | None
+    ) -> tuple[str, ...]:
         if isinstance(value, tuple):
             return value
         selected: list[str] = []
@@ -215,9 +217,7 @@ def _relative_to(location: Path, directory: Path) -> str:
         return str(location)
 
 
-def _report_mcp_targets(
-    results: list[TargetResult], directory: Path, command: list[str]
-) -> None:
+def _report_mcp_targets(results: list[TargetResult], directory: Path, command: list[str]) -> None:
     """One line for the whole registration, then the files it wrote.
 
     Collapsed rather than one line per agent because the interesting facts
@@ -249,9 +249,7 @@ def _report_mcp_targets(
     # the report would claim boepie set up something it did not.
     for result in results:
         if result.status == "skipped":
-            display.operation(
-                "Skipped", f"{result.name} - {result.detail}", style="muted"
-            )
+            display.operation("Skipped", f"{result.name} - {result.detail}", style="muted")
 
     failed = [result for result in results if result.status == "failed"]
     for result in failed:
@@ -304,9 +302,7 @@ _FORCE_OPTION = click.option(
     help="Report what each agent's config holds and change nothing. "
     "Exits non-zero if any selected agent is unregistered or stale.",
 )
-def register(
-    directory: str, agents: tuple[str, ...], force: bool, check_only: bool
-) -> None:
+def register(directory: str, agents: tuple[str, ...], force: bool, check_only: bool) -> None:
     """Point an agent at this boepie, or check that one already is.
 
     The command written into each config is an absolute path to **this**
@@ -352,9 +348,7 @@ _REGISTRATION_WORDING: dict[str, tuple[str, str]] = {
 _REGISTRATION_FAULTS = frozenset({"missing", "stale"})
 
 
-def _report_registrations(
-    target_dir: Path, agents: tuple[str, ...], command: list[str]
-) -> None:
+def _report_registrations(target_dir: Path, agents: tuple[str, ...], command: list[str]) -> None:
     """Describe each agent's registration - state, not a sequence of steps.
 
     So it is the aligned `label:` column the status commands use, not the

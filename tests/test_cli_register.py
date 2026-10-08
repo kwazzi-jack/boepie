@@ -8,10 +8,12 @@ tested, and no test edits a real user's agent configuration.
 from __future__ import annotations
 
 import json
+from collections.abc import Callable
 from pathlib import Path
+from typing import NoReturn
 
 import pytest
-from click.testing import CliRunner
+from click.testing import CliRunner, Result
 
 from boepie import cli
 
@@ -21,7 +23,7 @@ def runner() -> CliRunner:
     return CliRunner()
 
 
-def _installed_except(*absent: str):
+def _installed_except(*absent: str) -> Callable[[str], str | None]:
     """PATH lookup reporting every agent installed but the named ones."""
     return lambda name: None if name in absent else f"/usr/bin/{name}"
 
@@ -36,7 +38,7 @@ def _agents_installed(monkeypatch: pytest.MonkeyPatch) -> None:
     spawning is an error rather than merely unstubbed.
     """
 
-    def unexpected(argv, **_):
+    def unexpected(argv: list[str], **_: object) -> NoReturn:
         raise AssertionError(f"a test spawned {argv}")
 
     # Only the agents boepie configures by writing a file. Every CLI-driven
@@ -57,10 +59,8 @@ def workspace(tmp_path: Path) -> Path:
     return directory
 
 
-def _run(runner: CliRunner, workspace: Path, *extra: str):
-    return runner.invoke(
-        cli.cli, ["register", "--directory", str(workspace), *extra]
-    )
+def _run(runner: CliRunner, workspace: Path, *extra: str) -> Result:
+    return runner.invoke(cli.cli, ["register", "--directory", str(workspace), *extra])
 
 
 def test_the_registered_command_is_the_running_installations_own(
@@ -82,11 +82,13 @@ def test_a_default_run_registers_no_user_level_config(
 ) -> None:
     """codex and gemini edit configuration outside this workspace through
     another program, which is more than a default should do unasked."""
-    spawned: list[list[str]] = []
+    spawned: list[str] = []
     monkeypatch.setattr(
-        cli, "apply_target",
-        lambda name, directory, command, force: spawned.append(name)
-        or cli.TargetResult(name, "skipped"),
+        cli,
+        "apply_target",
+        lambda name, directory, command, force: (
+            spawned.append(name) or cli.TargetResult(name, "skipped")
+        ),
     )
 
     _run(runner, workspace)
@@ -103,7 +105,7 @@ def test_two_agents_reading_one_file_are_reported_once_each(
     Copilot is covered."""
     import subprocess
 
-    def fake_run(argv, **_):
+    def fake_run(argv: list[str], **_: object) -> subprocess.CompletedProcess[str]:
         # `mcp get` says absent, `mcp add` succeeds - see test_mcp_config.
         return subprocess.CompletedProcess(argv, 1 if argv[2] == "get" else 0, "", "")
 
@@ -190,9 +192,7 @@ def test_a_definition_to_paste_appears_only_when_registration_fails(
 # ---------------------------------------------------------------------------
 
 
-def test_register_writes_the_workspace_configs(
-    runner: CliRunner, workspace: Path
-) -> None:
+def test_register_writes_the_workspace_configs(runner: CliRunner, workspace: Path) -> None:
     result = runner.invoke(cli.cli, ["register", "--directory", str(workspace)])
 
     assert result.exit_code == 0, result.output
@@ -204,9 +204,7 @@ def test_register_check_reports_an_unregistered_workspace_and_exits_non_zero(
     runner: CliRunner, workspace: Path
 ) -> None:
     """Usable as a precondition in a script, the way `black --check` is."""
-    result = runner.invoke(
-        cli.cli, ["register", "--check-only", "--directory", str(workspace)]
-    )
+    result = runner.invoke(cli.cli, ["register", "--check-only", "--directory", str(workspace)])
 
     assert result.exit_code != 0
     assert "not registered" in result.output
@@ -215,14 +213,10 @@ def test_register_check_reports_an_unregistered_workspace_and_exits_non_zero(
     assert not (workspace / ".mcp.json").exists()
 
 
-def test_register_check_passes_once_registered(
-    runner: CliRunner, workspace: Path
-) -> None:
+def test_register_check_passes_once_registered(runner: CliRunner, workspace: Path) -> None:
     runner.invoke(cli.cli, ["register", "--directory", str(workspace)])
 
-    result = runner.invoke(
-        cli.cli, ["register", "--check-only", "--directory", str(workspace)]
-    )
+    result = runner.invoke(cli.cli, ["register", "--check-only", "--directory", str(workspace)])
 
     assert result.exit_code == 0, result.output
     assert "points at this boepie" in result.output
@@ -262,9 +256,7 @@ def test_register_check_does_not_claim_a_cli_only_agent_is_correct(
     """codex and gemini can be asked *whether* they know the server but not
     *what* they would launch, so `opaque` is its own answer. Calling it
     `current` would be the same unfounded claim `--check` exists to catch."""
-    monkeypatch.setattr(
-        "boepie.mcp_config.shutil.which", lambda name: f"/usr/bin/{name}"
-    )
+    monkeypatch.setattr("boepie.mcp_config.shutil.which", lambda name: f"/usr/bin/{name}")
     monkeypatch.setattr(
         "boepie.mcp_config.subprocess.run",
         lambda *a, **k: __import__("subprocess").CompletedProcess(a[0], 0, "", ""),

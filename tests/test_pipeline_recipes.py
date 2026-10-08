@@ -86,17 +86,13 @@ def test_list_recipes_names_the_file_each_recipe_came_from(recipe_file: str):
 
 
 def test_list_recipes_narrows_by_pattern(recipe_file: str):
-    output = list_recipes(
-        ListRecipesInput(source=recipe_file, pattern="second*")
-    )
+    output = list_recipes(ListRecipesInput(source=recipe_file, pattern="second*"))
     assert "second_recipe" in output
     assert "demo_image" not in output
 
 
 def test_list_recipes_reports_a_pattern_that_matches_nothing(recipe_file: str):
-    output = list_recipes(
-        ListRecipesInput(source=recipe_file, pattern="nothing-like-this")
-    )
+    output = list_recipes(ListRecipesInput(source=recipe_file, pattern="nothing-like-this"))
     assert "No recipes match" in output
 
 
@@ -125,9 +121,7 @@ def test_list_recipes_reports_a_missing_file_without_raising():
 
 def test_get_recipe_docs_reports_the_recipe_s_own_inputs(recipe_file: str):
     output = get_recipe_docs(
-        GetRecipeDocsInput(
-            recipe_name="demo_image", source=recipe_file, detail="required"
-        )
+        GetRecipeDocsInput(recipe_name="demo_image", source=recipe_file, detail="required")
     )
     assert "Demo imaging recipe" in output
     assert "ms (MS)" in output
@@ -135,9 +129,7 @@ def test_get_recipe_docs_reports_the_recipe_s_own_inputs(recipe_file: str):
 
 def test_get_recipe_docs_lists_steps_in_declaration_order(recipe_file: str):
     output = get_recipe_docs(
-        GetRecipeDocsInput(
-            recipe_name="demo_image", source=recipe_file, detail="required"
-        )
+        GetRecipeDocsInput(recipe_name="demo_image", source=recipe_file, detail="required")
     )
     assert "1. flag (cab: casa.flagdata) - Flag the obvious" in output
     assert "2. image (cab: wsclean)" in output
@@ -145,9 +137,7 @@ def test_get_recipe_docs_lists_steps_in_declaration_order(recipe_file: str):
 
 def test_get_recipe_docs_marks_a_skipped_step(recipe_file: str):
     output = get_recipe_docs(
-        GetRecipeDocsInput(
-            recipe_name="demo_image", source=recipe_file, detail="required"
-        )
+        GetRecipeDocsInput(recipe_name="demo_image", source=recipe_file, detail="required")
     )
     assert "3. skipped-step (cab: wsclean) [skip]" in output
 
@@ -162,9 +152,7 @@ def test_get_recipe_docs_promotes_a_step_s_unmet_requirements(recipe_file: str):
     four. Optional step parameters are not promoted - only unmet
     requirements are, which is what keeps the recipe's schema readable.
     """
-    output = get_recipe_docs(
-        GetRecipeDocsInput(recipe_name="demo_image", source=recipe_file)
-    )
+    output = get_recipe_docs(GetRecipeDocsInput(recipe_name="demo_image", source=recipe_file))
     assert "skipped-step.prefix" in output
     assert "flag.ms" in output
     assert "image.prefix" not in output
@@ -172,9 +160,7 @@ def test_get_recipe_docs_promotes_a_step_s_unmet_requirements(recipe_file: str):
 
 
 def test_get_recipe_docs_reports_an_unknown_recipe(recipe_file: str):
-    output = get_recipe_docs(
-        GetRecipeDocsInput(recipe_name="nope", source=recipe_file)
-    )
+    output = get_recipe_docs(GetRecipeDocsInput(recipe_name="nope", source=recipe_file))
     assert output.startswith("Error:")
     assert "demo_image" in output
 
@@ -186,9 +172,7 @@ def test_get_recipe_docs_reports_an_unknown_recipe(recipe_file: str):
 
 def test_raw_returns_the_yaml_the_user_actually_wrote(recipe_file: str):
     output = get_recipe_docs(
-        GetRecipeDocsInput(
-            recipe_name="demo_image", source=recipe_file, raw=True
-        )
+        GetRecipeDocsInput(recipe_name="demo_image", source=recipe_file, raw=True)
     )
     assert recipe_file in output
     assert "=recipe.ms" in output
@@ -200,9 +184,7 @@ def test_raw_does_not_re_serialise_the_resolved_config(recipe_file: str):
     null, which is both far larger than the source and not what was
     written. The file's own bytes are the answer here."""
     output = get_recipe_docs(
-        GetRecipeDocsInput(
-            recipe_name="demo_image", source=recipe_file, raw=True
-        )
+        GetRecipeDocsInput(recipe_name="demo_image", source=recipe_file, raw=True)
     )
     assert "dynamic_schema: null" not in output
     assert "assign_based_on" not in output

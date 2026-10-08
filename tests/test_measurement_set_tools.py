@@ -14,7 +14,6 @@ import pytest
 from fastmcp import Client
 from fastmcp.client.transports import FastMCPTransport
 
-from boepie.pipeline.ms import MSInfo
 from boepie.pipeline import measurement_set
 from boepie.pipeline.measurement_set import (
     GetMsFieldsInput,
@@ -25,6 +24,7 @@ from boepie.pipeline.measurement_set import (
     get_ms_info,
     get_ms_summary,
 )
+from boepie.pipeline.ms import MSInfo
 
 _MS_PATH = "data/meerkat.ms"
 
@@ -58,8 +58,15 @@ def _group_names(report: str) -> list[str]:
 def test_physical_alias_expands_to_nine_groups_in_display_order():
     expanded = _expand_sections(["physical"])
     assert expanded == [
-        "observation", "array", "frequency", "data_dimensions",
-        "temporal", "spatial", "polarization", "data_quality", "uv_coverage",
+        "observation",
+        "array",
+        "frequency",
+        "data_dimensions",
+        "temporal",
+        "spatial",
+        "polarization",
+        "data_quality",
+        "uv_coverage",
     ]
 
 
@@ -79,8 +86,15 @@ def test_aliases_and_individual_keys_are_mixable_and_deduplicated():
 def test_physical_and_individual_key_mix_preserves_display_order():
     expanded = _expand_sections(["physical", "scan_state"])
     assert expanded == [
-        "observation", "array", "frequency", "data_dimensions",
-        "temporal", "spatial", "polarization", "data_quality", "uv_coverage",
+        "observation",
+        "array",
+        "frequency",
+        "data_dimensions",
+        "temporal",
+        "spatial",
+        "polarization",
+        "data_quality",
+        "uv_coverage",
         "scan_state",
     ]
 
@@ -89,8 +103,15 @@ def test_get_ms_info_physical_alias_contains_only_physical_groups(ms_info: MSInf
     report = get_ms_info(GetMsInfoInput(ms_path=_MS_PATH, sections=["physical"]))
     groups = _group_names(report)
     assert groups == [
-        "observation", "array", "frequency", "data_dimensions",
-        "temporal", "spatial", "polarization", "data_quality", "uv_coverage",
+        "observation",
+        "array",
+        "frequency",
+        "data_dimensions",
+        "temporal",
+        "spatial",
+        "polarization",
+        "data_quality",
+        "uv_coverage",
     ]
     assert "data_columns" not in groups
     assert "scan_state" not in groups
@@ -201,7 +222,9 @@ def test_get_ms_fields_count_line_matches_get_cab_params_convention(ms_info: MSI
 
 
 def test_get_ms_fields_returns_requested_values(ms_info: MSInfo):
-    result = get_ms_fields(GetMsFieldsInput(ms_paths=[_MS_PATH], fields=["telescope", "number_of_antennas"]))
+    result = get_ms_fields(
+        GetMsFieldsInput(ms_paths=[_MS_PATH], fields=["telescope", "number_of_antennas"])
+    )
     lines = [line for line in result.splitlines() if line and not line.startswith("#")]
     assert lines[0] == "ms,field,value"
     assert f"{_MS_PATH},telescope,meerkat" in lines

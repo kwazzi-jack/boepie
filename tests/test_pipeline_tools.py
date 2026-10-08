@@ -13,7 +13,6 @@ from pathlib import Path
 import pytest
 from pydantic import ValidationError
 
-from boepie.pipeline.runner import RunResult
 from boepie.pipeline import recipe as pipeline
 from boepie.pipeline.recipe import (
     RunRecipeInput,
@@ -21,6 +20,7 @@ from boepie.pipeline.recipe import (
     run_recipe,
     validate_recipe,
 )
+from boepie.pipeline.runner import RunResult
 
 
 def _ok_result(stdout: str = "dry run was requested, exiting\n") -> RunResult:
@@ -154,9 +154,7 @@ def test_validate_recipe_yaml_content_mode_success(monkeypatch: pytest.MonkeyPat
 # ---------------------------------------------------------------------------
 
 
-def test_run_recipe_success_is_ok_not_success(
-    monkeypatch: pytest.MonkeyPatch, recipe_file: Path
-):
+def test_run_recipe_success_is_ok_not_success(monkeypatch: pytest.MonkeyPatch, recipe_file: Path):
     monkeypatch.setattr(pipeline, "stimela_run", lambda **_: _ok_result("done\n"))
     monkeypatch.setattr(pipeline, "find_recipe_logs", lambda _: [])
 

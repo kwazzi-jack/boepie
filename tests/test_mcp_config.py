@@ -13,7 +13,9 @@ import json
 import os
 import subprocess
 import sys
+from collections.abc import Callable
 from pathlib import Path
+from typing import Any, NoReturn, Protocol
 
 import pytest
 
@@ -92,7 +94,7 @@ def agents_installed(monkeypatch: pytest.MonkeyPatch) -> None:
     CLI is meant to be called.
     """
 
-    def unexpected(argv, **_):
+    def unexpected(argv: list[str], **_: object) -> NoReturn:
         raise AssertionError(f"a test spawned {argv}")
 
     monkeypatch.setattr(mcp_config.shutil, "which", lambda name: f"/usr/bin/{name}")
@@ -110,14 +112,18 @@ def _written(tmp_path: Path, name: str) -> dict:
     return json.loads(result.path.read_text(encoding="utf-8"))
 
 
-def test_the_workspace_file_holds_the_project_scoped_definition(tmp_path: Path, agents_installed: None) -> None:
+def test_the_workspace_file_holds_the_project_scoped_definition(
+    tmp_path: Path, agents_installed: None
+) -> None:
     config = _written(tmp_path, "copilot")
 
     assert (tmp_path / ".mcp.json").is_file()
     assert config == {"mcpServers": {"boepie": _ENTRY}}
 
 
-def test_vscode_gets_the_servers_shape_with_an_explicit_transport(tmp_path: Path, agents_installed: None) -> None:
+def test_vscode_gets_the_servers_shape_with_an_explicit_transport(
+    tmp_path: Path, agents_installed: None
+) -> None:
     """VS Code reads `servers`, not `mcpServers`, and requires `type`."""
     config = _written(tmp_path, "vscode")
 
@@ -157,7 +163,9 @@ def test_other_servers_and_other_keys_survive(tmp_path: Path, agents_installed: 
     assert config["mcpServers"]["boepie"]["command"] == "/venv/bin/boepie"
 
 
-def test_an_identical_entry_reports_current_rather_than_rewriting(tmp_path: Path, agents_installed: None) -> None:
+def test_an_identical_entry_reports_current_rather_than_rewriting(
+    tmp_path: Path, agents_installed: None
+) -> None:
     mcp_config.apply_target("copilot", tmp_path, _COMMAND, force=False)
     before = (tmp_path / ".mcp.json").stat().st_mtime_ns
 
@@ -167,7 +175,9 @@ def test_an_identical_entry_reports_current_rather_than_rewriting(tmp_path: Path
     assert (tmp_path / ".mcp.json").stat().st_mtime_ns == before
 
 
-def test_a_different_boepie_entry_is_left_alone_without_force(tmp_path: Path, agents_installed: None) -> None:
+def test_a_different_boepie_entry_is_left_alone_without_force(
+    tmp_path: Path, agents_installed: None
+) -> None:
     """A user who hand-edited the command had a reason; setup says so instead
     of overwriting it."""
     mcp_config.apply_target("copilot", tmp_path, ["/elsewhere/boepie", "serve"], force=False)
@@ -190,7 +200,9 @@ def test_force_replaces_it(tmp_path: Path, agents_installed: None) -> None:
     assert config["mcpServers"]["boepie"]["command"] == "/venv/bin/boepie"
 
 
-def test_unparseable_json_names_the_file_rather_than_clobbering_it(tmp_path: Path, agents_installed: None) -> None:
+def test_unparseable_json_names_the_file_rather_than_clobbering_it(
+    tmp_path: Path, agents_installed: None
+) -> None:
     path = tmp_path / ".mcp.json"
     path.write_text("{ not json", encoding="utf-8")
 
@@ -201,7 +213,9 @@ def test_unparseable_json_names_the_file_rather_than_clobbering_it(tmp_path: Pat
     assert path.read_text(encoding="utf-8") == "{ not json"
 
 
-def test_a_server_container_of_the_wrong_type_is_refused(tmp_path: Path, agents_installed: None) -> None:
+def test_a_server_container_of_the_wrong_type_is_refused(
+    tmp_path: Path, agents_installed: None
+) -> None:
     (tmp_path / ".mcp.json").write_text(
         json.dumps({"mcpServers": ["not", "an", "object"]}), encoding="utf-8"
     )
@@ -227,8 +241,16 @@ def test_an_absent_cli_is_a_skip_naming_the_binary(
     assert not list(tmp_path.iterdir())
 
 
+class _InstallAgentCli(Protocol):
+    """Install a fake agent CLI; returns every argv it is called with."""
+
+    def __call__(
+        self, *, registered: bool = ..., add_returncode: int = ..., stderr: str = ...
+    ) -> list[list[str]]: ...
+
+
 @pytest.fixture
-def agent_cli(monkeypatch: pytest.MonkeyPatch):
+def agent_cli(monkeypatch: pytest.MonkeyPatch) -> _InstallAgentCli:
     """An installed agent CLI whose `mcp get` says the server is not there.
 
     Separating the probe from the add is the point: `mcp add` refuses a name
@@ -236,20 +258,18 @@ def agent_cli(monkeypatch: pytest.MonkeyPatch):
     even attempted.
     """
 
-    def install(*, registered: bool = False, add_returncode: int = 0, stderr: str = ""):
+    def install(
+        *, registered: bool = False, add_returncode: int = 0, stderr: str = ""
+    ) -> list[list[str]]:
         seen: list[list[str]] = []
 
-        def fake_run(argv, **kwargs):
+        def fake_run(argv: list[str], **kwargs: object) -> subprocess.CompletedProcess[str]:
             seen.append(list(argv))
             if argv[2] == "get":
-                return subprocess.CompletedProcess(
-                    argv, 0 if registered else 1, "", ""
-                )
+                return subprocess.CompletedProcess(argv, 0 if registered else 1, "", "")
             return subprocess.CompletedProcess(argv, add_returncode, "", stderr)
 
-        monkeypatch.setattr(
-            mcp_config.shutil, "which", lambda name: f"/usr/bin/{name}"
-        )
+        monkeypatch.setattr(mcp_config.shutil, "which", lambda name: f"/usr/bin/{name}")
         monkeypatch.setattr(mcp_config.subprocess, "run", fake_run)
         return seen
 
@@ -257,7 +277,7 @@ def agent_cli(monkeypatch: pytest.MonkeyPatch):
 
 
 def test_the_cli_is_handed_the_command_after_a_separator(
-    tmp_path: Path, agent_cli
+    tmp_path: Path, agent_cli: _InstallAgentCli
 ) -> None:
     """`--` is what keeps `serve` from being read as a flag of codex's own."""
     seen = agent_cli()
@@ -269,7 +289,7 @@ def test_the_cli_is_handed_the_command_after_a_separator(
 
 
 def test_a_cli_only_target_is_probed_before_it_is_added(
-    tmp_path: Path, agent_cli
+    tmp_path: Path, agent_cli: _InstallAgentCli
 ) -> None:
     """`mcp add` refuses a name the agent already has, and `setup` promises
     to be repeatable - so an existing registration is recognised rather than
@@ -283,14 +303,12 @@ def test_a_cli_only_target_is_probed_before_it_is_added(
 
 
 def test_a_file_backed_target_is_settled_by_its_file_not_a_probe(
-    tmp_path: Path, agent_cli
+    tmp_path: Path, agent_cli: _InstallAgentCli
 ) -> None:
     """A probe would also see a user-level registration and call the
     workspace done; the file is exact about scope."""
     seen = agent_cli(registered=True)
-    (tmp_path / ".mcp.json").write_text(
-        json.dumps({"mcpServers": {}}), encoding="utf-8"
-    )
+    (tmp_path / ".mcp.json").write_text(json.dumps({"mcpServers": {}}), encoding="utf-8")
 
     result = mcp_config.apply_target("claude", tmp_path, _COMMAND, force=False)
 
@@ -299,7 +317,7 @@ def test_a_file_backed_target_is_settled_by_its_file_not_a_probe(
 
 
 def test_force_replaces_through_the_file_because_add_cannot(
-    tmp_path: Path, agent_cli
+    tmp_path: Path, agent_cli: _InstallAgentCli
 ) -> None:
     """`mcp add` refuses an existing name, so the CLI has no way to express
     a replacement."""
@@ -318,7 +336,7 @@ def test_force_replaces_through_the_file_because_add_cannot(
 
 
 def test_the_cli_is_preferred_over_writing_the_file(
-    tmp_path: Path, agent_cli
+    tmp_path: Path, agent_cli: _InstallAgentCli
 ) -> None:
     """The tool that owns the schema is the one that should write it, and
     will keep owning it when the schema changes."""
@@ -339,7 +357,7 @@ def test_a_project_scope_cli_runs_in_the_workspace_not_the_cwd(
     otherwise configure whichever directory the user was standing in."""
     seen: dict[str, object] = {}
 
-    def fake_run(argv, **kwargs):
+    def fake_run(argv: list[str], **kwargs: object) -> subprocess.CompletedProcess[str]:
         seen.update(kwargs)
         return subprocess.CompletedProcess(argv, 0, "", "")
 
@@ -390,9 +408,7 @@ def test_an_agent_that_is_not_installed_is_reported_not_configured(
     assert not list(tmp_path.iterdir())
 
 
-def test_the_skip_names_what_was_looked_for(
-    tmp_path: Path, nothing_installed: None
-) -> None:
+def test_the_skip_names_what_was_looked_for(tmp_path: Path, nothing_installed: None) -> None:
     """An agent can ship under more than one name, and which ones boepie
     tried is the difference between "install it" and "it is installed, just
     not as that"."""
@@ -423,7 +439,7 @@ def test_every_target_declares_something_to_look_for() -> None:
 
 
 def test_a_failing_cli_is_not_worked_around_by_writing_the_file(
-    tmp_path: Path, agent_cli
+    tmp_path: Path, agent_cli: _InstallAgentCli
 ) -> None:
     """A refusal from the tool that owns the format is not boepie's to
     overrule; only its absence falls through."""
@@ -464,7 +480,9 @@ def test_an_entry_a_cli_wrote_is_recognised_as_the_same_server(
     assert result.status == "current"
 
 
-def test_a_failing_cli_reports_its_own_last_line(tmp_path: Path, agent_cli) -> None:
+def test_a_failing_cli_reports_its_own_last_line(
+    tmp_path: Path, agent_cli: _InstallAgentCli
+) -> None:
     """boepie cannot know why another tool refused; quoting it beats guessing.
     This is the whole reason these targets are delegated rather than written."""
 
@@ -479,7 +497,7 @@ def test_a_failing_cli_reports_its_own_last_line(tmp_path: Path, agent_cli) -> N
 def test_a_cli_that_never_returns_is_not_waited_on_forever(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    def fake_run(argv, **_):
+    def fake_run(argv: list[str], **_: object) -> subprocess.CompletedProcess[str]:
         raise subprocess.TimeoutExpired(argv, 30)
 
     monkeypatch.setattr(mcp_config.shutil, "which", lambda name: f"/usr/bin/{name}")
@@ -514,10 +532,12 @@ def test_the_manual_definition_is_the_common_shape() -> None:
 # ---------------------------------------------------------------------------
 
 
-def _recorded_run(recorded: dict[str, object]):
+def _recorded_run(
+    recorded: dict[str, object],
+) -> Callable[..., subprocess.CompletedProcess[str]]:
     """A `subprocess.run` that records its keyword arguments and succeeds."""
 
-    def _run(argv, **kwargs):
+    def _run(argv: list[str], **kwargs: object) -> subprocess.CompletedProcess[str]:
         recorded.update(kwargs)
         return subprocess.CompletedProcess(argv, 0, "", "")
 
@@ -553,7 +573,7 @@ def test_a_cli_that_never_finishes_is_cancelled_and_reported(
     is exactly the fallback a timeout needs."""
     target = mcp_config.target_named("claude")
 
-    def _hang(argv, **kwargs):
+    def _hang(argv: list[str], **kwargs: Any) -> NoReturn:
         raise subprocess.TimeoutExpired(argv, kwargs["timeout"])
 
     monkeypatch.setattr(mcp_config.shutil, "which", lambda name: f"/usr/bin/{name}")
