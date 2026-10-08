@@ -8,9 +8,11 @@ tests have one.
 from __future__ import annotations
 
 import re
+import subprocess
 from pathlib import Path
 
 import tomlkit
+from packaging.requirements import Requirement
 
 PYPROJECT = Path(__file__).resolve().parent.parent / "pyproject.toml"
 STACK = {"stimela", "scabha", "cult-cargo", "python-casacore", "numpy"}
@@ -71,3 +73,25 @@ def test_scabha_and_cult_cargo_stay_pinned_to_the_fixed_branches() -> None:
 
     assert sources["scabha"]["rev"] == "43af1f135b244a40dd52b7176c314f46a4535deb"
     assert sources["cult-cargo"]["rev"] == "875f3bc5ec998d1a179722e9cac42f63c95ffcf7"
+
+
+def test_the_build_backend_admits_the_uv_that_builds_it() -> None:
+    """`uv build` warns when its own version is outside `uv_build`'s range,
+    and the range was copied once from a uv long since replaced."""
+    build_system = _project()["build-system"]
+    assert isinstance(build_system, dict)
+    (backend,) = [
+        requirement
+        for requirement in build_system["requires"]
+        if requirement.startswith("uv_build")
+    ]
+    uv_version = subprocess.run(
+        ["uv", "--version"],
+        stdin=subprocess.DEVNULL,
+        capture_output=True,
+        encoding="utf-8",
+        timeout=30,
+        check=True,
+    ).stdout.split()[1]
+
+    assert Requirement(backend).specifier.contains(uv_version), (backend, uv_version)

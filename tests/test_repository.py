@@ -27,7 +27,7 @@ def _ignored(relative_path: str) -> bool:
 
 @pytest.mark.parametrize(
     "relative_path",
-    ["src/boepie/pack/stimela.ken.yml", ".github/workflows/tests.yml"],
+    ["src/boepie/pack/stimela.ken.yml", ".github/workflows/tests.yml", ".pre-commit-config.yaml"],
 )
 def test_yaml_boepie_ships_is_not_ignored(relative_path: str) -> None:
     assert not _ignored(relative_path)
