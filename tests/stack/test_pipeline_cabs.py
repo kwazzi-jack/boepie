@@ -16,6 +16,7 @@ import itertools
 
 import pytest
 
+from boepie.pipeline import cabs
 from boepie.pipeline.cabs import (
     CabParamSpec,
     GetCabDocsInput,
@@ -202,3 +203,20 @@ def test_get_cab_params_reports_a_bad_cab_without_sinking_the_batch():
     )
     assert "# error: no cab 'no-such-cab'" in output
     assert "wsclean,inputs,ms" in output
+
+
+def test_an_empty_catalogue_names_the_variable_that_configures_it(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The fix an agent is given must exist: there is no `boepie config`."""
+
+    class _Loaded:
+        skipped_sources: tuple[str, ...] = ()
+
+    monkeypatch.setattr(cabs, "loaded_config", _Loaded)
+    monkeypatch.setattr(cabs, "list_cabs_with_info", lambda config: [])
+
+    message = cabs.list_cabs()
+
+    assert "BOEPIE_PIPELINE_SOURCES" in message
+    assert "boepie config" not in message

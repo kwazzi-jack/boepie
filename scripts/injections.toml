@@ -66,14 +66,14 @@ label = "stimela's console is left on stdout"
 file = "src/boepie/pipeline/stimela_config.py"
 old = "\n_log_to_stderr()\n"
 new = "\n"
-tests = ["tests/test_pipeline_stimela_config.py::test_a_pipeline_tool_writes_nothing_to_stdout"]
+tests = ["tests/stack/test_pipeline_stimela_config.py::test_a_pipeline_tool_writes_nothing_to_stdout"]
 
 [[injection]]
 label = "serve prints fastmcp's banner"
 file = "src/boepie/cli.py"
 old = 'show_banner=False'
 new = 'show_banner=True'
-tests = ["tests/test_serve_process.py::test_serve_writes_nothing_to_stdout_and_no_banner_to_stderr"]
+tests = ["tests/stack/test_serve_process.py::test_serve_writes_nothing_to_stdout_and_no_banner_to_stderr"]
 
 # --- the instructions block ------------------------------------------------
 
@@ -82,7 +82,7 @@ label = "the text without the pack names a kennis tool"
 file = "src/boepie/instructions.py"
 old = 'Answer parameter questions from the tools above.'
 new = 'Answer parameter questions from the tools above, or search_docs.'
-tests = ["tests/test_instructions.py::test_without_the_pack_no_kennis_tool_is_named"]
+tests = ["tests/stack/test_instructions.py::test_without_the_pack_no_kennis_tool_is_named"]
 
 # --- the 3.11 floor --------------------------------------------------------
 
@@ -100,26 +100,43 @@ tests = ["tests/test_dialect.py::test_every_python_file_parses_at_the_floor"]
 [[injection]]
 label = "the ascii check omits the name of a lone file"
 file = "scripts/check_ascii.sh"
-old = 'grep -rHInP'
-new = 'grep -rInP'
+old = 'grep -rHIn '
+new = 'grep -rIn '
 tests = ["tests/test_checks.py::test_a_single_file_is_named"]
 
 [[injection]]
 label = "the ascii check reads binary files"
 file = "scripts/check_ascii.sh"
-old = 'grep -rHInP'
-new = 'grep -rHnP'
-tests = ["tests/test_checks.py::test_a_binary_file_is_not_text"]
+old = 'grep -rHIn '
+new = 'grep -rHn '
+tests = [
+  "tests/test_checks.py::test_a_binary_file_is_not_text",
+  "tests/test_checks.py::test_compiled_bytecode_is_not_text",
+]
 
 [[injection]]
-label = "the ascii check walks into bytecode directories"
+label = "the ascii check reads a grep failure as a pass"
 file = "scripts/check_ascii.sh"
-old = 'grep -rHInP --exclude-dir=__pycache__'
-new = 'grep -rHnP'
-tests = ["tests/test_checks.py::test_compiled_bytecode_is_not_text"]
+old = 'grep failed with status $status" >&2; exit 2 ;;'
+new = 'grep failed with status $status" >&2; exit 0 ;;'
+tests = ["tests/test_checks.py::test_a_grep_failure_is_not_a_pass"]
 
 [[injection]]
-label = "the ascii check reads stdin when given no paths"
+label = "the type-ignore check reads a grep failure as a pass"
+file = "scripts/check_no_type_ignore.sh"
+old = 'grep failed with status $status" >&2; exit 2 ;;'
+new = 'grep failed with status $status" >&2; exit 0 ;;'
+tests = ["tests/test_checks.py::test_a_grep_failure_in_the_type_ignore_check_is_not_a_pass"]
+
+[[injection]]
+label = "the type-ignore check misses a space after the hash"
+file = "scripts/check_no_type_ignore.sh"
+old = "'#[[:space:]]*type:"
+new = "'#type:"
+tests = ["tests/test_checks.py::test_a_silenced_type_error_fails"]
+
+[[injection]]
+label = "the ascii check runs when given no paths"
 file = "scripts/check_ascii.sh"
 old = 'if [ "$#" -eq 0 ]; then'
 new = 'if false; then'

@@ -22,8 +22,8 @@ from boepie.kennis_pack import (
     PackNotHeld,
 )
 from boepie.server import create_server
+from tests.stack.test_server_surface import STIMELA_TOOLS
 from tests.test_kennis_pack import LISTING_WITH_THE_PACK, _fake_kennis
-from tests.test_server_surface import STIMELA_TOOLS
 
 # kennis's tool names, including the ones boepie itself served before the
 # split. None may appear unless kennis holds the pack.

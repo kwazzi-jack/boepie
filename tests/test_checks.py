@@ -21,6 +21,9 @@ def _run(argv: list[str]) -> subprocess.CompletedProcess[str]:
         stdin=subprocess.DEVNULL,
         capture_output=True,
         encoding="utf-8",
+        # A check that wanders off the paths it was given can print any byte;
+        # the assertion should say so, not a decoding error.
+        errors="replace",
         timeout=30,
         check=False,
     )
@@ -71,7 +74,8 @@ BYTECODE = b"\xa7\r\r\n\x00\x00\x00\x00" + "a \N{EM DASH} b".encode()
 
 
 def test_compiled_bytecode_is_not_text(tmp_path: Path) -> None:
-    """A recursive walk reaches `__pycache__`."""
+    """A recursive walk reaches `__pycache__`, and a `.pyc` header holds NUL
+    bytes, which is what makes grep skip it as binary."""
     (tmp_path / "__pycache__").mkdir()
     (tmp_path / "__pycache__" / "module.cpython-311.pyc").write_bytes(BYTECODE)
     (tmp_path / "module.py").write_text("x = 1\n", encoding="utf-8")
@@ -91,8 +95,8 @@ def test_a_binary_file_is_not_text(tmp_path: Path) -> None:
 
 
 def test_no_paths_says_it_checked_nothing() -> None:
-    """With no arguments grep would read an empty stdin and find nothing,
-    passing without having looked."""
+    """With no arguments, GNU grep `-r` searches the working directory and
+    another grep reads an empty stdin; neither checks what was asked."""
     result = _check_ascii()
 
     assert result.returncode == 0
@@ -148,3 +152,20 @@ def test_a_message_with_a_trailer_fails(tmp_path: Path) -> None:
 
     assert result.returncode == 1
     assert "Co-Authored-By" in result.stderr
+
+
+def test_a_grep_failure_is_not_a_pass(tmp_path: Path) -> None:
+    """grep exits 2 when it cannot read a path, or does not know an option,
+    as BSD grep does not know `-P`. An `if grep` reads that as "no match",
+    so the check passed without having looked; seen on 2026-10-08."""
+    result = _check_ascii(tmp_path / "missing")
+
+    assert result.returncode not in (0, 1)
+    assert "grep failed" in result.stderr
+
+
+def test_a_grep_failure_in_the_type_ignore_check_is_not_a_pass(tmp_path: Path) -> None:
+    result = _run(["sh", str(SCRIPTS / "check_no_type_ignore.sh"), str(tmp_path / "missing.py")])
+
+    assert result.returncode not in (0, 1)
+    assert "grep failed" in result.stderr
