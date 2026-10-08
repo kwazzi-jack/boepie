@@ -53,6 +53,17 @@ def _named_identifiers(text: str) -> set[str]:
     return set(re.findall(r"`([a-z_][a-z0-9_]*)[`(]", text))
 
 
+def _kennis_tools_mentioned(text: str) -> set[str]:
+    """Every kennis tool the text names, backticked or not.
+
+    A model told to use `search_docs` without backticks still calls it. Bare
+    words are matched only for names with an underscore: `remember` is also
+    an English word.
+    """
+    bare = {name for name in KENNIS_TOOLS if "_" in name and re.search(rf"\b{name}\b", text)}
+    return bare | (KENNIS_TOOLS & _named_identifiers(text))
+
+
 @pytest.mark.parametrize("holding", HOLDINGS, ids=lambda holding: type(holding).__name__)
 def test_every_stimela_tool_is_described(holding: KennisHolding) -> None:
     assert _named_identifiers(instructions_for(holding)) >= STIMELA_TOOLS
@@ -60,7 +71,7 @@ def test_every_stimela_tool_is_described(holding: KennisHolding) -> None:
 
 @pytest.mark.parametrize("holding", NOT_HELD, ids=lambda holding: type(holding).__name__)
 def test_without_the_pack_no_kennis_tool_is_named(holding: KennisHolding) -> None:
-    assert not KENNIS_TOOLS & _named_identifiers(instructions_for(holding))
+    assert not _kennis_tools_mentioned(instructions_for(holding))
 
 
 def test_with_the_pack_kennis_tools_are_named_only_after_boepies_own() -> None:
@@ -68,7 +79,7 @@ def test_with_the_pack_kennis_tools_are_named_only_after_boepies_own() -> None:
     boepie_part, _, kennis_part = text.partition("## Knowledge")
 
     assert kennis_part, "the held block has no knowledge section"
-    assert not KENNIS_TOOLS & _named_identifiers(boepie_part)
+    assert not _kennis_tools_mentioned(boepie_part)
     assert {"search_docs", "search_literature", "search_context"} <= _named_identifiers(kennis_part)
 
 

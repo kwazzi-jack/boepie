@@ -1,0 +1,219 @@
+# Defects, and the tests that must catch them. Run with
+# `uv run scripts/inject.py`, or `--label <text>` for some of them.
+#
+# A row is one edit that breaks one behaviour: `old` must occur exactly once
+# in `file`, and at least one of `tests` must fail on an assertion when `new`
+# replaces it. Literal strings ('...', '''...''') carry the text exactly; a
+# basic string ("...") is used only where an edit needs a newline escape.
+# Add a row when a test is written that matters; a row whose label no longer
+# describes what it replaces is worse than none.
+
+# --- what kennis holds (unit m0i) ------------------------------------------
+
+[[injection]]
+label = "kennis is asked without --json"
+file = "src/boepie/kennis_pack.py"
+old = '"pack", "list", "--json"]'
+new = '"pack", "list"]'
+tests = ["tests/test_kennis_pack.py::test_the_question_asked_is_pack_list"]
+
+[[injection]]
+label = "another format_version is read as version 1"
+file = "src/boepie/kennis_pack.py"
+old = 'if format_version != _FORMAT_VERSION:'
+new = 'if False:'
+tests = ["tests/test_kennis_pack.py::test_another_format_version_is_kennis_unable_to_answer"]
+
+[[injection]]
+label = "a document boepie cannot read is reported as the pack not held"
+file = "src/boepie/kennis_pack.py"
+old = "    except ValidationError as error:\n        return KennisCannotAnswer("
+new = "    except ValidationError as error:\n        return PackNotHeld()\n        return KennisCannotAnswer("
+tests = ["tests/test_kennis_pack.py::test_a_document_boepie_cannot_read_is_kennis_unable_to_answer"]
+
+[[injection]]
+label = "a field kennis adds breaks the parse"
+file = "src/boepie/kennis_pack.py"
+old = 'class _PackList(BaseModel):'
+new = 'class _PackList(BaseModel, extra="forbid"):'
+tests = ["tests/test_kennis_pack.py::test_a_field_boepie_does_not_read_is_ignored"]
+
+[[injection]]
+label = "the pack id anywhere in the document counts as held"
+file = "src/boepie/kennis_pack.py"
+old = "    for pack in listing.packs:\n"
+new = "    if PACK_ID in document:\n        return PackHeld(\"0.3.0\")\n    for pack in listing.packs:\n"
+tests = ["tests/test_kennis_pack.py::test_a_half_written_pack_is_not_held"]
+
+[[injection]]
+label = "kennis inherits the server's stdin"
+file = "src/boepie/kennis_pack.py"
+old = "            stdin=subprocess.DEVNULL,\n"
+new = ""
+tests = ["tests/test_kennis_pack.py::test_stdin_is_closed"]
+
+[[injection]]
+label = "the held version is the pack's id"
+file = "src/boepie/kennis_pack.py"
+old = 'return PackHeld(pack.version)'
+new = 'return PackHeld(pack.id)'
+tests = ["tests/test_kennis_pack.py::test_a_listed_pack_is_held_at_its_version"]
+
+# --- the wire --------------------------------------------------------------
+
+[[injection]]
+label = "stimela's console is left on stdout"
+file = "src/boepie/pipeline/stimela_config.py"
+old = "\n_log_to_stderr()\n"
+new = "\n"
+tests = ["tests/test_pipeline_stimela_config.py::test_a_pipeline_tool_writes_nothing_to_stdout"]
+
+[[injection]]
+label = "serve prints fastmcp's banner"
+file = "src/boepie/cli.py"
+old = 'show_banner=False'
+new = 'show_banner=True'
+tests = ["tests/test_serve_process.py::test_serve_writes_nothing_to_stdout_and_no_banner_to_stderr"]
+
+# --- the instructions block ------------------------------------------------
+
+[[injection]]
+label = "the text without the pack names a kennis tool"
+file = "src/boepie/instructions.py"
+old = 'Answer parameter questions from the tools above.'
+new = 'Answer parameter questions from the tools above, or search_docs.'
+tests = ["tests/test_instructions.py::test_without_the_pack_no_kennis_tool_is_named"]
+
+# --- the 3.11 floor --------------------------------------------------------
+
+[[injection]]
+label = "a PEP 695 alias in a scanned file"
+# Not a module the suite imports: a SyntaxError there would stop pytest
+# before the dialect test could fail, and the row would say nothing.
+file = "scripts/check_commit_message.py"
+old = 'def body_lines(message: str) -> list[str]:'
+new = "type Lines = list[str]\n\n\ndef body_lines(message: str) -> Lines:"
+tests = ["tests/test_dialect.py::test_every_python_file_parses_at_the_floor"]
+
+# --- the checks ------------------------------------------------------------
+
+[[injection]]
+label = "the ascii check omits the name of a lone file"
+file = "scripts/check_ascii.sh"
+old = 'grep -rHInP'
+new = 'grep -rInP'
+tests = ["tests/test_checks.py::test_a_single_file_is_named"]
+
+[[injection]]
+label = "the ascii check reads binary files"
+file = "scripts/check_ascii.sh"
+old = 'grep -rHInP'
+new = 'grep -rHnP'
+tests = ["tests/test_checks.py::test_a_binary_file_is_not_text"]
+
+[[injection]]
+label = "the ascii check walks into bytecode directories"
+file = "scripts/check_ascii.sh"
+old = 'grep -rHInP --exclude-dir=__pycache__'
+new = 'grep -rHnP'
+tests = ["tests/test_checks.py::test_compiled_bytecode_is_not_text"]
+
+[[injection]]
+label = "the ascii check reads stdin when given no paths"
+file = "scripts/check_ascii.sh"
+old = 'if [ "$#" -eq 0 ]; then'
+new = 'if false; then'
+tests = ["tests/test_checks.py::test_no_paths_says_it_checked_nothing"]
+
+[[injection]]
+label = "the type-ignore check omits the name of a lone file"
+file = "scripts/check_no_type_ignore.sh"
+old = 'grep -HnE'
+new = 'grep -nE'
+tests = ["tests/test_checks.py::test_a_silenced_type_error_fails"]
+
+[[injection]]
+label = "the commit check reads git's commentary as a body"
+file = "scripts/check_commit_message.py"
+old = ' and not line.startswith("#")'
+new = ''
+tests = ["tests/test_checks.py::test_a_one_line_message_with_git_commentary_passes"]
+
+[[injection]]
+label = "the commit check lets a trailer through"
+file = "scripts/check_commit_message.py"
+old = 'if line.strip() and not line.startswith("#")]'
+new = 'if line.strip() and ":" not in line and not line.startswith("#")]'
+tests = ["tests/test_checks.py::test_a_message_with_a_trailer_fails"]
+
+# --- this harness ----------------------------------------------------------
+
+[[injection]]
+label = "the harness counts any failure as a catch"
+file = "scripts/inject.py"
+old = 'if outcome.failure.startswith(_ASSERTION_PREFIXES):'
+new = 'if True:'
+tests = ["tests/test_inject.py::test_an_injection_that_breaks_the_code_is_not_a_catch"]
+
+[[injection]]
+label = "the harness applies an anchor that is not unique"
+file = "scripts/inject.py"
+old = 'if occurrences != 1:'
+new = 'if occurrences == 0:'
+tests = ["tests/test_inject.py::test_an_anchor_that_occurs_twice_is_refused_unwritten"]
+
+[[injection]]
+label = "the harness reads no test having run as a miss"
+file = "scripts/inject.py"
+old = "    if not named:\n        return Verdict(\"ERROR\", f\"none of the named tests ran"
+new = "    if False:\n        return Verdict(\"ERROR\", f\"none of the named tests ran"
+tests = ["tests/test_inject.py::test_a_skipped_test_is_an_error_not_a_miss"]
+
+[[injection]]
+label = "the harness skips the run after restoring"
+file = "scripts/inject.py"
+old = "    if red or not _named(row.tests, restored):"
+new = "    if False:"
+tests = ["tests/test_inject.py::test_a_test_that_fails_without_the_injection_is_an_error"]
+
+[[injection]]
+label = "the harness restores only when the run returns"
+file = "scripts/inject.py"
+old = "    try:\n        target.write_bytes(injected)\n        under_injection = _run_tests(row.tests, root=root, timeout=timeout)\n    finally:\n        target.write_bytes(original)\n        backup.unlink()\n"
+new = "    target.write_bytes(injected)\n    under_injection = _run_tests(row.tests, root=root, timeout=timeout)\n    if not isinstance(under_injection, Verdict):\n        target.write_bytes(original)\n        backup.unlink()\n"
+tests = ["tests/test_inject.py::test_the_file_is_restored_byte_for_byte"]
+
+[[injection]]
+label = "the harness writes over a killed run's backup"
+file = "scripts/inject.py"
+old = "    if backup.exists():\n"
+new = "    if False:\n"
+tests = ["tests/test_inject.py::test_a_backup_left_by_a_killed_run_stops_the_next"]
+
+[[injection]]
+label = "the harness leaves bytecode in place"
+file = "scripts/inject.py"
+old = "        if \"__pycache__\" in subdirectories:\n            shutil.rmtree"
+new = "        if False:\n            shutil.rmtree"
+tests = ["tests/test_inject.py::test_bytecode_is_cleared_and_not_written"]
+
+[[injection]]
+label = "the harness waits for a hung test"
+file = "scripts/inject.py"
+old = "                timeout=timeout,\n                check=False,"
+new = "                check=False,"
+tests = ["tests/test_inject.py::test_a_timeout_is_an_error"]
+
+[[injection]]
+label = "the harness reads a skipped test as passed"
+file = "scripts/inject.py"
+old = "        if case.find(\"skipped\") is not None:\n            continue\n"
+new = ""
+tests = ["tests/test_inject.py::test_a_skipped_test_is_an_error_not_a_miss"]
+
+[[injection]]
+label = "the harness cannot name a whole file or class"
+file = "scripts/inject.py"
+old = 'outcome.test_id.startswith((test + "[", test + "::"))'
+new = 'outcome.test_id.startswith(test + "[")'
+tests = ["tests/test_inject.py::test_a_test_in_a_class_or_a_whole_class_can_be_named"]

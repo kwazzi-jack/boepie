@@ -63,12 +63,27 @@ def test_ascii_files_pass(tmp_path: Path) -> None:
     assert result.returncode == 0, result.stdout + result.stderr
 
 
+# A compiled module: a marshal header with NUL bytes, then a string constant
+# in UTF-8. Valid UTF-8 matters: GNU grep's PCRE mode never matches an
+# invalid byte, so a fixture of arbitrary high bytes passes with the guards
+# removed (seen on 2026-10-08), while a real `.pyc` holding an em dash fails.
+BYTECODE = b"\xa7\r\r\n\x00\x00\x00\x00" + "a \N{EM DASH} b".encode()
+
+
 def test_compiled_bytecode_is_not_text(tmp_path: Path) -> None:
-    """A recursive walk reaches `__pycache__`, and a `.pyc` is full of bytes
-    above 127."""
+    """A recursive walk reaches `__pycache__`."""
     (tmp_path / "__pycache__").mkdir()
-    (tmp_path / "__pycache__" / "module.cpython-311.pyc").write_bytes(b"\xa7\r\n\x00\xff")
+    (tmp_path / "__pycache__" / "module.cpython-311.pyc").write_bytes(BYTECODE)
     (tmp_path / "module.py").write_text("x = 1\n", encoding="utf-8")
+
+    result = _check_ascii(tmp_path)
+
+    assert result.returncode == 0, result.stdout + result.stderr
+
+
+def test_a_binary_file_is_not_text(tmp_path: Path) -> None:
+    """Outside `__pycache__` too: a font or an image is not checked."""
+    (tmp_path / "font.woff2").write_bytes(BYTECODE)
 
     result = _check_ascii(tmp_path)
 
@@ -86,7 +101,9 @@ def test_no_paths_says_it_checked_nothing() -> None:
 
 def test_a_silenced_type_error_fails(tmp_path: Path) -> None:
     source = tmp_path / "module.py"
-    source.write_text("value = compute()  # type: ignore[attr-defined]\n", encoding="utf-8")
+    # Assembled, so this file does not itself contain what the check refuses.
+    silenced = "# type" + ": ignore[attr-defined]"
+    source.write_text(f"value = compute()  {silenced}\n", encoding="utf-8")
 
     result = _run(["sh", str(SCRIPTS / "check_no_type_ignore.sh"), str(source)])
 
