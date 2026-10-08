@@ -2,11 +2,12 @@
 
 boepie never reads kennis's files: the pack subcommands are the interface.
 These tests put a fake `kennis` executable in front of the code, printing
-what kennis 0.5.0 prints, so the format boepie relies on is pinned here.
+the JSON document kennis 0.6.1 prints.
 """
 
 from __future__ import annotations
 
+import json
 import os
 import stat
 from pathlib import Path
@@ -22,21 +23,33 @@ from boepie.kennis_pack import (
     read_kennis_holding,
 )
 
-# Verbatim from kennis 0.5.0 on 2026-10-07, with the stimela pack added in
-# the same layout: the id column padded to the longest id.
-LISTING_WITH_THE_PACK = """\
-  alpha    2.0.0, 1 file
-           Alpha
-  stimela  0.3.0, 12 files
-           stimela pipelines - Radio interferometry data reduction, with stimela.
-"""
 
-LISTING_WITHOUT_THE_PACK = """\
-  alpha   2.0.0, 1 file
-          Alpha
-  boepie  0.1.0, 1 file
-          stimela pipelines - Radio interferometry data reduction with stimela.
-"""
+def _listed(pack_id: str, version: str) -> dict[str, object]:
+    return {
+        "id": pack_id,
+        "version": version,
+        "files": 1,
+        "verified": True,
+        "name": "stimela pipelines",
+        "description": "Radio interferometry data reduction with stimela.",
+    }
+
+
+def _document(
+    *packs: dict[str, object], unreadable: list[str] | None = None, format_version: int = 1
+) -> str:
+    """A `pack list --json` document in kennis 0.6.1's shape, indented as it
+    prints it."""
+    return json.dumps(
+        {"format_version": format_version, "packs": list(packs), "unreadable": unreadable or []},
+        indent=2,
+    )
+
+
+# The real store on the machine this was written on (kennis 0.6.1,
+# 2026-10-08): a test pack and a leftover pack with id `boepie`.
+LISTING_WITHOUT_THE_PACK = _document(_listed("alpha", "2.0.0"), _listed("boepie", "0.1.0"))
+LISTING_WITH_THE_PACK = _document(_listed("alpha", "2.0.0"), _listed(PACK_ID, "0.3.0"))
 
 
 def _fake_kennis(
@@ -80,7 +93,7 @@ def test_the_question_asked_is_pack_list(tmp_path: Path, monkeypatch: pytest.Mon
 
     read_kennis_holding()
 
-    assert (directory / "argv.txt").read_text(encoding="utf-8") == "pack list\n"
+    assert (directory / "argv.txt").read_text(encoding="utf-8") == "pack list --json\n"
 
 
 def test_a_listed_pack_is_held_at_its_version(
@@ -100,29 +113,10 @@ def test_another_pack_is_not_boepies(tmp_path: Path, monkeypatch: pytest.MonkeyP
     assert read_kennis_holding() == PackNotHeld()
 
 
-def test_a_description_line_naming_the_pack_is_not_a_pack(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    """A continuation line sits past the id column, so even one that starts
-    with the pack id and a comma cannot be read as a row."""
-    listing = "  alpha  2.0.0, 1 file\n         stimela 1.0, a description\n"
-    _fake_kennis(tmp_path / "bin", monkeypatch, stdout=listing)
-
-    assert read_kennis_holding() == PackNotHeld()
-
-
 def test_an_empty_store_holds_nothing(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    """`pack list` notes an empty store on stderr and lists nothing."""
-    _fake_kennis(tmp_path / "bin", monkeypatch, stderr="note: no packs installed\n")
+    _fake_kennis(tmp_path / "bin", monkeypatch, stdout=_document())
 
     assert read_kennis_holding() == PackNotHeld()
-
-
-def test_colour_codes_do_not_hide_a_row(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    listing = f"  \x1b[1m{PACK_ID}\x1b[0m  \x1b[2m0.3.0, 12 files\x1b[0m\n"
-    _fake_kennis(tmp_path / "bin", monkeypatch, stdout=listing)
-
-    assert read_kennis_holding() == PackHeld("0.3.0")
 
 
 def test_no_corpus_is_kennis_unable_to_answer(
@@ -177,8 +171,13 @@ def test_stdin_is_closed(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Non
     removed before the pipe was added.
     """
     directory = _fake_kennis(tmp_path / "bin", monkeypatch)
+    (directory / "held.json").write_text(LISTING_WITH_THE_PACK, encoding="utf-8")
+    (directory / "not-held.json").write_text(LISTING_WITHOUT_THE_PACK, encoding="utf-8")
+    # A document either way, so only what the fake read decides the answer.
     (directory / "kennis").write_text(
-        f'#!/bin/sh\nif read line; then echo "  {PACK_ID}  9.9.9, 1 file"; fi\n', encoding="utf-8"
+        f"#!/bin/sh\nif read line; then cat '{directory}/held.json';"
+        f" else cat '{directory}/not-held.json'; fi\n",
+        encoding="utf-8",
     )
     read_end, write_end = os.pipe()
     os.write(write_end, b"a line on the client's pipe\n")
@@ -193,3 +192,87 @@ def test_stdin_is_closed(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Non
         os.close(read_end)
 
     assert holding == PackNotHeld()
+
+
+def test_a_pack_that_fails_verification_is_still_held(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """`verified` false means the store's files changed since install, which
+    `pack status` reports. The files are still indexed, so still searchable."""
+    damaged = {**_listed(PACK_ID, "0.3.0"), "verified": False}
+    _fake_kennis(tmp_path / "bin", monkeypatch, stdout=_document(damaged))
+
+    assert read_kennis_holding() == PackHeld("0.3.0")
+
+
+def test_a_half_written_pack_is_not_held(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """kennis lists a directory without a state file that parses under
+    `unreadable`, apart from the packs, because it is not one."""
+    listing = _document(_listed("alpha", "2.0.0"), unreadable=[PACK_ID])
+    _fake_kennis(tmp_path / "bin", monkeypatch, stdout=listing)
+
+    assert read_kennis_holding() == PackNotHeld()
+
+
+def test_a_field_boepie_does_not_read_is_ignored(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """kennis adds a field without raising `format_version`."""
+    extended = json.loads(LISTING_WITH_THE_PACK)
+    extended["store"] = "/somewhere"
+    extended["packs"][1]["installed_at"] = "2026-10-08"
+    _fake_kennis(tmp_path / "bin", monkeypatch, stdout=json.dumps(extended))
+
+    assert read_kennis_holding() == PackHeld("0.3.0")
+
+
+def test_another_format_version_is_kennis_unable_to_answer(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A raised version may keep the shape and change a meaning, so even a
+    document that would parse is refused rather than misread."""
+    listing = _document(_listed(PACK_ID, "0.3.0"), format_version=2)
+    _fake_kennis(tmp_path / "bin", monkeypatch, stdout=listing)
+
+    holding = read_kennis_holding()
+
+    assert isinstance(holding, KennisCannotAnswer)
+    assert "format_version 2" in holding.reason
+
+
+@pytest.mark.parametrize(
+    "stdout",
+    [
+        pytest.param("  stimela  0.3.0, 12 files\n", id="rows"),
+        pytest.param("", id="empty"),
+        pytest.param('{"format_version": 1}', id="no-packs"),
+        pytest.param('{"format_version": 1, "packs": [{"id": "stimela"}]}', id="no-version"),
+        pytest.param("[1, 2]", id="not-an-object"),
+    ],
+)
+def test_a_document_boepie_cannot_read_is_kennis_unable_to_answer(
+    stdout: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Not `PackNotHeld`: kennis answered, and boepie could not read what it
+    said, which the status report should name."""
+    _fake_kennis(tmp_path / "bin", monkeypatch, stdout=stdout)
+
+    holding = read_kennis_holding()
+
+    assert isinstance(holding, KennisCannotAnswer)
+    assert "could not be read" in holding.reason
+
+
+def test_a_kennis_without_json_is_unable_to_answer(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """kennis 0.5.0 has `pack list` and no `--json`; click refuses the option."""
+    _fake_kennis(
+        tmp_path / "bin",
+        monkeypatch,
+        stderr="Usage: kennis pack list [OPTIONS]\nTry 'kennis pack list --help' for help.\n\n"
+        "Error: No such option '--json'.\n",
+        exit_code=2,
+    )
+
+    assert read_kennis_holding() == KennisCannotAnswer("Error: No such option '--json'.")
