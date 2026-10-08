@@ -25,14 +25,15 @@ jobs:
     name: ${{ matrix.os }} ${{ matrix.python }}${{ matrix.stack && ' with the stack' || ' without the stack' }}
     runs-on: ${{ matrix.os }}
     strategy:
-      # Every job runs even when one fails, so a macOS-only or 3.14-only
+      # Every job runs even when one fails, so a 3.14-only or no-stack-only
       # break shows as exactly that.
       fail-fast: false
       matrix:
         include:
-          # The floor and the newest Python the stack has wheels for. 3.15
-          # is at a release candidate, and python-casacore 3.8.1 has no
-          # cp315 wheel.
+          # The floor and the newest Python the stack has wheels for. Linux
+          # only, and no 3.15: the stack does not test macOS or 3.15 either,
+          # so boepie passing there would say nothing about a workspace
+          # (concerns #31, #32).
           - os: ubuntu-latest
             python: "3.11"
             stack: true
@@ -43,12 +44,6 @@ jobs:
           # global commands run without one: a lazy import is invisible to
           # the static walk in tests/test_architecture.py.
           - os: ubuntu-latest
-            python: "3.11"
-            stack: false
-          # Without the stack, because python-casacore 3.8.1 ships no macOS
-          # wheel and building it needs the C++ casacore library. The plan
-          # makes that a recorded gap (concern #31), not a skip.
-          - os: macos-latest
             python: "3.11"
             stack: false
     steps:
