@@ -15,6 +15,7 @@ from fastmcp import Client
 
 from boepie.instructions import instructions_for
 from boepie.kennis_pack import (
+    PACK_ID,
     KennisCannotAnswer,
     KennisHolding,
     KennisNotInstalled,
@@ -25,10 +26,14 @@ from boepie.server import create_server
 from tests.stack.test_server_surface import STIMELA_TOOLS
 from tests.test_kennis_pack import LISTING_WITH_THE_PACK, _fake_kennis
 
-# kennis's tool names, including the ones boepie itself served before the
-# split. None may appear unless kennis holds the pack.
-KENNIS_TOOLS = {
-    "list_corpus",
+# kennis's tools as of kennis 0.14. None may appear unless kennis holds the
+# pack.
+KENNIS_TOOLS = {"search", "read", "cite", "figure", "list_corpus", "remember", "tag"}
+
+# Tools kennis had before it converged on one `search` and one `read`,
+# including the ones boepie served before the split. No case may name one:
+# a model told to call it calls a tool that is not there.
+REMOVED_KENNIS_TOOLS = {
     "search_notes",
     "search_literature",
     "search_docs",
@@ -36,7 +41,6 @@ KENNIS_TOOLS = {
     "read_notes",
     "read_literature",
     "read_docs",
-    "remember",
 }
 
 HOLDINGS: list[KennisHolding] = [
@@ -60,8 +64,9 @@ def _kennis_tools_mentioned(text: str) -> set[str]:
     words are matched only for names with an underscore: `remember` is also
     an English word.
     """
-    bare = {name for name in KENNIS_TOOLS if "_" in name and re.search(rf"\b{name}\b", text)}
-    return bare | (KENNIS_TOOLS & _named_identifiers(text))
+    names = KENNIS_TOOLS | REMOVED_KENNIS_TOOLS
+    bare = {name for name in names if "_" in name and re.search(rf"\b{name}\b", text)}
+    return bare | (names & _named_identifiers(text))
 
 
 @pytest.mark.parametrize("holding", HOLDINGS, ids=lambda holding: type(holding).__name__)
@@ -80,7 +85,18 @@ def test_with_the_pack_kennis_tools_are_named_only_after_boepies_own() -> None:
 
     assert kennis_part, "the held block has no knowledge section"
     assert not _kennis_tools_mentioned(boepie_part)
-    assert {"search_docs", "search_literature", "search_context"} <= _named_identifiers(kennis_part)
+    assert "search" in _named_identifiers(kennis_part)
+
+
+@pytest.mark.parametrize("holding", HOLDINGS, ids=lambda holding: type(holding).__name__)
+def test_no_case_names_a_tool_kennis_no_longer_has(holding: KennisHolding) -> None:
+    assert not _kennis_tools_mentioned(instructions_for(holding)) & REMOVED_KENNIS_TOOLS
+
+
+def test_with_the_pack_the_command_that_brings_its_guides_is_given() -> None:
+    """kennis lists the pack, but cannot know whether this project has
+    taken its guides into `context`."""
+    assert f"`kennis context packs {PACK_ID}`" in instructions_for(PackHeld("0.3.0"))
 
 
 @pytest.mark.parametrize("holding", HOLDINGS, ids=lambda holding: type(holding).__name__)

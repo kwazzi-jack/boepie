@@ -15,6 +15,8 @@ after counts, never as part of an unrelated change.
 from __future__ import annotations
 
 from boepie.kennis_pack import (
+    PACK_ID,
+    PACK_NAME,
     KennisCannotAnswer,
     KennisHolding,
     KennisNotInstalled,
@@ -77,8 +79,8 @@ more MeasurementSets, as CSV.\
 
 _KNOWLEDGE_HEADING = "\n\n## Knowledge\n"
 
-# One sentence shared by the two cases where nothing about stimela can be
-# searched: what the agent should do instead of searching.
+# One sentence shared by the two cases where nothing about this work can
+# be searched: what the agent should do instead of searching.
 _NOTHING_TO_SEARCH = """\
 Answer parameter questions from the tools above. For strategy and \
 concepts, say when an answer rests on general knowledge rather than on \
@@ -94,25 +96,27 @@ def instructions_for(holding: KennisHolding) -> str:
 def _knowledge(holding: KennisHolding) -> str:
     match holding:
         case PackHeld(version=version):
+            # kennis's own block lists the pack and says how to search and
+            # read; this says only what kennis cannot know.
             return (
-                f"The kennis server holds boepie's stimela pack (version "
-                f"{version}): stimela's documentation, the papers behind its "
-                f"cabs, and guides to recipe structure and pipeline strategy. "
-                f"For how to structure a pipeline, what a recipe-language "
-                f"feature means, or why a method works, search kennis first - "
-                f"`search_context` for the guides, `search_docs` for upstream "
-                f"usage, `search_literature` for the method - and expand a hit "
-                f"with its `read_*` tool. Parameter facts still come from the "
-                f"cab tools above: they are live, and kennis's copy is not."
+                f"kennis holds boepie's pack, {PACK_NAME} (version {version}): "
+                f"guides to recipe structure, cabs and pipeline strategy, the "
+                f"documentation of stimela, QuartiCal and WSClean, and the "
+                f"papers behind the cabs. For how to structure a pipeline, what "
+                f"a recipe-language feature means, or why a method works, "
+                f"`search` kennis first. Parameter facts still come from the cab "
+                f"tools above: they are live, and kennis's copy is not. The "
+                f"guides reach this project's `context` once it has run "
+                f"`kennis context packs {PACK_ID}`."
             )
         case PackNotHeld():
             return (
-                "kennis is on this machine but does not hold boepie's stimela "
-                "pack, so no stimela documentation or literature can be "
-                "searched. " + _NOTHING_TO_SEARCH
+                f"kennis is on this machine but does not hold boepie's pack, "
+                f"{PACK_NAME}, so no documentation or literature for this work "
+                f"can be searched. " + _NOTHING_TO_SEARCH
             )
         case KennisNotInstalled() | KennisCannotAnswer():
             return (
                 "No kennis knowledge server is set up on this machine, so no "
-                "stimela documentation or literature can be searched. " + _NOTHING_TO_SEARCH
+                "documentation or literature for this work can be searched. " + _NOTHING_TO_SEARCH
             )

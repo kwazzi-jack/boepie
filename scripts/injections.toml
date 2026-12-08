@@ -352,3 +352,26 @@ file = "src/boepie/pack/radio-data-reduction.ken.yml"
 old = "        title: \"Real-Time Calibration of the Murchison Widefield Array\",\n"
 new = ""
 tests = ["tests/test_pack.py::test_every_paper_says_what_it_is_before_it_is_fetched"]
+
+# --- instructions that complement kennis's (step 1c) -----------------------
+
+[[injection]]
+label = "the held text sends the agent to a removed kennis tool"
+file = "src/boepie/instructions.py"
+old = '`search` kennis first'
+new = '`search_docs` kennis first'
+tests = ["tests/stack/test_instructions.py::test_no_case_names_a_tool_kennis_no_longer_has[PackHeld]"]
+
+[[injection]]
+label = "the held text gives the context command another pack id"
+file = "src/boepie/instructions.py"
+old = '`kennis context packs {PACK_ID}`'
+new = '`kennis context packs stimela`'
+tests = ["tests/stack/test_instructions.py::test_with_the_pack_the_command_that_brings_its_guides_is_given"]
+
+[[injection]]
+label = "boepie names the pack differently from the pack file"
+file = "src/boepie/kennis_pack.py"
+old = 'PACK_NAME: Final = "Radio interferometry data reduction"'
+new = 'PACK_NAME: Final = "stimela pipelines"'
+tests = ["tests/test_pack.py::test_the_pack_file_declares_the_id_boepie_looks_for"]

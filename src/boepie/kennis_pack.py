@@ -35,6 +35,8 @@ from pydantic import BaseModel, ValidationError
 # Not `boepie`: the pack describes stimela, and kennis names a pack's file
 # after its id, which the plan calls `stimela.ken.yml`.
 PACK_ID: Final = "radio-data-reduction"
+# The pack file's `pack.name`; `tests/test_pack.py` holds the two to it.
+PACK_NAME: Final = "Radio interferometry data reduction"
 
 # Measured at 0.33 s for kennis 0.6.1. Every server start pays
 # it before the handshake completes, so the bound is generous enough for a

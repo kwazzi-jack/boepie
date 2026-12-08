@@ -15,7 +15,7 @@ from pathlib import Path
 import pytest
 import yaml
 
-from boepie.kennis_pack import PACK_ID
+from boepie.kennis_pack import PACK_ID, PACK_NAME
 
 PACK_DIRECTORY = Path(__file__).resolve().parents[1] / "src" / "boepie" / "pack"
 # Found, not named by PACK_ID, so that an id drifting from the file's is a
@@ -61,7 +61,7 @@ def _shipped_files() -> list[Path]:
 def test_the_pack_file_declares_the_id_boepie_looks_for() -> None:
     pack = _pack()["pack"]
     assert isinstance(pack, dict)
-    assert pack["id"] == PACK_ID
+    assert (pack["id"], pack["name"]) == (PACK_ID, PACK_NAME)
 
 
 def test_the_pack_ships_content() -> None:
