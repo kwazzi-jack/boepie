@@ -108,3 +108,17 @@ def test_kennis_validates_the_pack() -> None:
         check=False,
     )
     assert result.returncode == 0, result.stdout + result.stderr
+
+
+def test_every_paper_says_what_it_is_before_it_is_fetched() -> None:
+    """An entry with a citekey is never looked up, so what it omits stays
+    unknown until a sync: `kennis pack show` listed such papers as "(no
+    date)" with no title or authors."""
+    corpus = _pack()["corpus"]
+    assert isinstance(corpus, dict)
+    incomplete = [
+        entry["citekey"]
+        for entry in corpus["literature"]
+        if not (entry.get("title") and entry.get("year") and entry.get("authors"))
+    ]
+    assert incomplete == []

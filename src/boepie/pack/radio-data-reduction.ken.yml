@@ -14,86 +14,276 @@ corpus:
     - {
         identifier: "0807.1912",
         citekey: "mitchellRealTimeCalibrationMurchison2008",
+        title: "Real-Time Calibration of the Murchison Widefield Array",
+        year: 2008,
+        authors: [
+          "Mitchell, D.A.",
+          "Greenhill, L.J.",
+          "Wayth, R.B.",
+          "Sault, R.J.",
+          "Lonsdale, C.J.",
+          "Cappallo, R.J.",
+          "Morales, M.F.",
+          "Ord, S.M.",
+        ],
       }
 
     - {
         identifier: "1101.1745",
         citekey: "noordamMeqTreesSoftwareSystem2010",
+        title: "The MeqTrees software system and its use for third-generation calibration of radio interferometers",
+        year: 2010,
+        authors: [
+          "Noordam, J. E.",
+          "Smirnov, O. M.",
+        ],
       }
 
     - {
         identifier: "1407.1943",
         citekey: "offringaWscleanImplementationFast2014",
+        title: "WSClean: an implementation of a fast, generic wide-field imager for radio astronomy",
+        year: 2014,
+        authors: [
+          "Offringa, A. R.",
+          "McKinley, B.",
+          "Hurley-Walker, N.",
+          "Briggs, F. H.",
+          "Wayth, R. B.",
+          "Kaplan, D. L.",
+          "Bell, M. E.",
+          "Feng, L.",
+          "Neben, A. R.",
+          "Hughes, J. D.",
+          "Rhee, J.",
+          "Murphy, T.",
+          "Bhat, N. D. R.",
+          "Bernardi, G.",
+          "Bowman, J. D.",
+          "Cappallo, R. J.",
+          "Corey, B. E.",
+          "Deshpande, A. A.",
+          "Emrich, D.",
+          "Ewall-Wice, A.",
+          "Gaensler, B. M.",
+          "Goeke, R.",
+          "Greenhill, L. J.",
+          "Hazelton, B. J.",
+          "Hindson, L.",
+          "Johnston-Hollitt, M.",
+          "Jacobs, D. C.",
+          "Kasper, J. C.",
+          "Kratzenberg, E.",
+          "Lenc, E.",
+          "Lonsdale, C. J.",
+          "Lynch, M. J.",
+          "McWhirter, S. R.",
+          "Mitchell, D. A.",
+          "Morales, M. F.",
+          "Morgan, E.",
+          "Kudryavtseva, N.",
+          "Oberoi, D.",
+          "Ord, S. M.",
+          "Pindor, B.",
+          "Procopio, P.",
+          "Prabu, T.",
+          "Riding, J.",
+          "Roshi, D. A.",
+          "Shankar, N. Udaya",
+          "Srivani, K. S.",
+          "Subrahmanyan, R.",
+          "Tingay, S. J.",
+          "Waterson, M.",
+          "Webster, R. L.",
+          "Whitney, A. R.",
+          "Williams, A.",
+          "Williams, C. L.",
+        ],
       }
 
     - {
         identifier: "1501.07719",
         citekey: "perkinsMontblancGPUAccelerated2015",
+        title: "Montblanc: GPU accelerated Radio Interferometer Measurement Equations in support of Bayesian Inference for Radio Observations",
+        year: 2015,
+        authors: [
+          "Perkins, S.J.",
+          "Marais, P.C.",
+          "Zwart, J.T.L.",
+          "Natarajan, I.",
+          "Tasse, C.",
+          "Smirnov, O.",
+        ],
       }
 
     - {
         identifier: "1410.2101",
         citekey: "salviniFastGainCalibration2014",
+        title: "Fast gain calibration in radio astronomy using alternating direction implicit methods: Analysis and applications",
+        year: 2014,
+        authors: [
+          "Salvini, Stefano",
+          "Wijnholds, Stefan J.",
+        ],
       }
 
     - {
         identifier: "1502.06974",
         citekey: "smirnovRadioInterferometricGain2015",
+        title: "Radio interferometric gain calibration as a complex optimization problem",
+        year: 2015,
+        authors: [
+          "Smirnov, O. M.",
+          "Tasse, C.",
+        ],
       }
 
     - {
         identifier: "1101.1764",
         citekey: "smirnovRevisitingRadioInterferometer2011",
+        title: "Revisiting the radio interferometer measurement equation. I. A full-sky Jones formalism",
+        year: 2011,
+        authors: [
+          "Smirnov, O. M.",
+        ],
       }
 
     - {
         identifier: "1101.1765",
         citekey: "smirnovRevisitingRadioInterferometer2011a",
+        title: "Revisiting the radio interferometer measurement equation. II. Calibration and direction-dependent effects",
+        year: 2011,
+        authors: [
+          "Smirnov, O. M.",
+        ],
       }
 
     - {
         identifier: "1101.1768",
         citekey: "smirnovRevisitingRadioInterferometer2011b",
+        title: "Revisiting the radio interferometer measurement equation. III. Addressing direction-dependent effects in 21 cm WSRT observations of 3C 147",
+        year: 2011,
+        authors: [
+          "Smirnov, O. M.",
+        ],
       }
 
     - {
         identifier: "1106.0579",
         citekey: "smirnovRevisitingRadioInterferometer2011c",
+        title: "Revisiting the radio interferometer measurement equation. IV. A generalized tensor formalism",
+        year: 2011,
+        authors: [
+          "Smirnov, O. M.",
+        ],
       }
 
     - {
         identifier: "1712.02078",
         citekey: "tasseFacetingDirectiondependentSpectral2018",
+        title: "Faceting for direction-dependent spectral deconvolution",
+        year: 2018,
+        authors: [
+          "Tasse, C.",
+          "Hugo, B.",
+          "Mirmont, M.",
+          "Smirnov, O.",
+          "Atemkeng, M.",
+          "Bester, L.",
+          "Hardcastle, M. J.",
+          "Lakhoo, R.",
+          "Perkins, S.",
+          "Shimwell, T.",
+        ],
       }
 
     - {
         identifier: "1403.6308",
         citekey: "tasseNonlinearKalmanFilters2014",
+        title: "Non-linear Kalman filters for calibration in radio interferometry",
+        year: 2014,
+        authors: [
+          "Tasse, C.",
+        ],
       }
 
     - {
         identifier: "1805.03410",
         citekey: "kenyonCubicalFastRadio2018",
+        title: "CubiCal - Fast radio interferometric calibration suite exploiting complex optimisation",
+        year: 2018,
+        authors: [
+          "Kenyon, J S",
+          "Smirnov, O M",
+          "Grobler, T L",
+          "Perkins, S J",
+        ],
       }
 
     - {
         identifier: "2412.12052",
         citekey: "perkinsAfricanusScalableDistributed2025",
+        title: "Africanus I. Scalable, distributed and efficient radio data processing with Dask-MS and Codex Africanus",
+        year: 2025,
+        authors: [
+          "Perkins, S.J.",
+          "Kenyon, J.S.",
+          "Andati, L.A.L.",
+          "Bester, H.L.",
+          "Smirnov, O.M.",
+          "Hugo, B.V.",
+        ],
       }
 
     - {
         identifier: "2412.10073",
         citekey: "besterAfricanusIIIPfbimagingA2026",
+        title: "Africanus III. pfb-imaging -- a flexible radio interferometric imaging suite",
+        year: 2026,
+        authors: [
+          "Bester, H.L.",
+          "Kenyon, J.S.",
+          "Repetti, A.",
+          "Perkins, S.J.",
+          "Smirnov, O.M.",
+          "Blecher, T.",
+          "Mhiri, Y.",
+          "Roth, J.",
+          "Heywood, I.",
+          "Wiaux, Y.",
+          "Hugo, B.V.",
+        ],
       }
 
     - {
         identifier: "2412.10072",
         citekey: "kenyonAfricanusIIQuartiCal2025",
+        title: "Africanus II. QuartiCal: calibrating radio interferometer data at scale using Numba and Dask",
+        year: 2025,
+        authors: [
+          "Kenyon, J.S.",
+          "Perkins, S.J.",
+          "Bester, H.L.",
+          "Smirnov, O.M.",
+          "Russeeawon, C.",
+          "Hugo, B.V.",
+        ],
       }
 
     - {
         identifier: "2412.10080",
         citekey: "smirnovAfricanusIVStimela22025",
+        title: "Africanus IV. The Stimela2 framework: scalable and reproducible workflows, from local to cloud compute",
+        year: 2025,
+        authors: [
+          "Smirnov, O.M.",
+          "Makhathini, S.",
+          "Kenyon, J.S.",
+          "Bester, H.L.",
+          "Perkins, S.J.",
+          "Ramaila, A.J.T.",
+          "Hugo, B.V.",
+        ],
       }
   docs:
     - {

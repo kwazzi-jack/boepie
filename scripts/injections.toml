@@ -345,3 +345,10 @@ file = "src/boepie/pack/content/index.md"
 old = "Read this file first"
 new = "Read this first"
 tests = ["tests/test_pack.py::test_kennis_validates_the_pack"]
+
+[[injection]]
+label = "a paper is declared without its title"
+file = "src/boepie/pack/radio-data-reduction.ken.yml"
+old = "        title: \"Real-Time Calibration of the Murchison Widefield Array\",\n"
+new = ""
+tests = ["tests/test_pack.py::test_every_paper_says_what_it_is_before_it_is_fetched"]
