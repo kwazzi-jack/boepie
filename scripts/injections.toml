@@ -375,3 +375,54 @@ file = "src/boepie/kennis_pack.py"
 old = 'PACK_NAME: Final = "Radio interferometry data reduction"'
 new = 'PACK_NAME: Final = "stimela pipelines"'
 tests = ["tests/test_pack.py::test_the_pack_file_declares_the_id_boepie_looks_for"]
+
+# --- boepie setup (step 1e) ------------------------------------------------
+
+[[injection]]
+label = "setup declares the pack before kennis holds it"
+file = "src/boepie/kennis_pack.py"
+old = '(("pack", "install", str(PACK_FILE)), ("context", "packs", PACK_ID))'
+new = '(("context", "packs", PACK_ID), ("pack", "install", str(PACK_FILE)))'
+tests = ["tests/test_cli_setup.py::test_with_kennis_the_pack_is_installed_then_declared_for_the_workspace"]
+
+[[injection]]
+label = "setup declares the pack after a failed install"
+file = "src/boepie/kennis_pack.py"
+old = "        if isinstance(step, KennisStepFailed):\n            break\n"
+new = ""
+tests = ["tests/test_cli_setup.py::test_a_failed_install_is_reported_and_nothing_is_declared"]
+
+[[injection]]
+label = "setup hands kennis a pack path that does not exist"
+file = "src/boepie/kennis_pack.py"
+old = 'PACK_FILE: Final = Path(__file__).resolve().parent / "pack" /'
+new = 'PACK_FILE: Final = Path(__file__).resolve().parent / "packs" /'
+tests = ["tests/test_cli_setup.py::test_with_kennis_the_pack_is_installed_then_declared_for_the_workspace"]
+
+[[injection]]
+label = "setup runs kennis outside the workspace"
+file = "src/boepie/kennis_pack.py"
+old = "            cwd=project,\n"
+new = ""
+tests = ["tests/test_cli_setup.py::test_with_kennis_the_pack_is_installed_then_declared_for_the_workspace"]
+
+[[injection]]
+label = "setup registers every workspace agent, not Claude Code alone"
+file = "src/boepie/cli.py"
+old = '_register_agents(target_dir, ("claude",), command, force=force)'
+new = '_register_agents(target_dir, DEFAULT_TARGETS, command, force=force)'
+tests = ["tests/test_cli_setup.py::test_setup_registers_claude_code_at_project_scope_and_no_other_agent"]
+
+[[injection]]
+label = "setup succeeds without Claude Code"
+file = "src/boepie/cli.py"
+old = "        failures.append(\"Claude Code is not installed (no `claude` on PATH)\")\n"
+new = "        pass\n"
+tests = ["tests/test_cli_setup.py::test_without_claude_code_setup_fails_and_says_why"]
+
+[[injection]]
+label = "setup reads kennis's refusal from stderr only"
+file = "src/boepie/kennis_pack.py"
+old = 'output = f"{result.stderr}\n{result.stdout}"'
+new = 'output = result.stderr'
+tests = ["tests/test_cli_setup.py::test_kennis_s_reason_and_hints_are_shown_from_whichever_stream_it_used"]

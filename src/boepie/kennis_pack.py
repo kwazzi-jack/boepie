@@ -1,4 +1,4 @@
-"""Whether kennis holds boepie's stimela pack, asked through `kennis pack list`.
+"""boepie's kennis pack: whether kennis holds it, and handing it over.
 
 The pack subcommands are kennis's interface for this, and boepie uses only
 them: it never reads kennis's store, settings or corpus. One bounded call
@@ -27,13 +27,14 @@ from __future__ import annotations
 import shutil
 import subprocess
 from dataclasses import dataclass
+from pathlib import Path
 from typing import Final, TypeAlias
 
 from pydantic import BaseModel, ValidationError
 
-# The id the pack declares in `pack.id`, and so the id `pack list` shows.
-# Not `boepie`: the pack describes stimela, and kennis names a pack's file
-# after its id, which the plan calls `stimela.ken.yml`.
+# The id the pack declares in `pack.id`, and so the id `pack list` shows and
+# the pack file's name. Not `boepie`: the pack describes the work, not the
+# tool, and kennis treats an id as permanent.
 PACK_ID: Final = "radio-data-reduction"
 # The pack file's `pack.name`; `tests/test_pack.py` holds the two to it.
 PACK_NAME: Final = "Radio interferometry data reduction"
@@ -82,12 +83,12 @@ class KennisCannotAnswer:
 
 @dataclass(frozen=True)
 class PackNotHeld:
-    """kennis answered, and the stimela pack is not among its packs."""
+    """kennis answered, and boepie's pack is not among its packs."""
 
 
 @dataclass(frozen=True)
 class PackHeld:
-    """kennis holds the stimela pack, at the version it lists."""
+    """kennis holds boepie's pack, at the version it lists."""
 
     version: str
 
@@ -100,7 +101,7 @@ def _find_kennis() -> str | None:
 
 
 def read_kennis_holding() -> KennisHolding:
-    """Ask kennis, once, whether it holds the stimela pack."""
+    """Ask kennis, once, whether it holds boepie's pack."""
     executable = _find_kennis()
     if executable is None:
         return KennisNotInstalled()
@@ -124,7 +125,7 @@ def read_kennis_holding() -> KennisHolding:
 
 
 def _holding_in(document: str) -> KennisHolding:
-    """What a `pack list --json` document says about the stimela pack."""
+    """What a `pack list --json` document says about boepie's pack."""
     try:
         # The version first and alone: a document of another version need
         # not have the shape the rest of this parse expects.
@@ -158,3 +159,88 @@ def _error_line(stderr: str, returncode: int) -> str:
         if line.lower().startswith("error:"):
             return line
     return lines[-1] if lines else f"kennis exited with status {returncode}"
+
+
+# The pack file inside this installation: `src/boepie/pack/` in a checkout,
+# `site-packages/boepie/pack/` in a wheel, which ships it.
+PACK_FILE: Final = Path(__file__).resolve().parent / "pack" / f"{PACK_ID}.ken.yml"
+
+# `pack install` copies the pack's files into kennis's store, with no network;
+# 35 files took under a second. Generous for a slow disk.
+_HANDOVER_TIMEOUT_SECONDS = 60.0
+
+
+@dataclass(frozen=True)
+class KennisStepDone:
+    """A kennis command that succeeded, with the first line it printed."""
+
+    argv: tuple[str, ...]
+    summary: str
+
+
+@dataclass(frozen=True)
+class KennisStepFailed:
+    """A kennis command that failed, with kennis's own error line and the
+    hints it printed under it, which usually name the command that fixes it."""
+
+    argv: tuple[str, ...]
+    reason: str
+    hints: tuple[str, ...] = ()
+
+
+KennisStep: TypeAlias = KennisStepDone | KennisStepFailed
+
+
+def hand_pack_to_kennis(project: Path) -> KennisNotInstalled | list[KennisStep]:
+    """Install boepie's pack into kennis and declare it for `project`.
+
+    Two commands, each run in `project`: `kennis pack install <pack file>`,
+    which kennis answers `Unchanged` on a second run, then `kennis context
+    packs <id>`, which adds the id to the project's declaration and never
+    drops another pack. The second runs only if the first succeeded: a
+    project declaring a pack kennis does not hold gets nothing from it.
+    Neither touches the network; the syncs that do are left to the user.
+    """
+    executable = _find_kennis()
+    if executable is None:
+        return KennisNotInstalled()
+    steps: list[KennisStep] = []
+    for arguments in (("pack", "install", str(PACK_FILE)), ("context", "packs", PACK_ID)):
+        step = _run_kennis((executable, *arguments), project)
+        steps.append(step)
+        if isinstance(step, KennisStepFailed):
+            break
+    return steps
+
+
+def _run_kennis(argv: tuple[str, ...], project: Path) -> KennisStep:
+    shown = ("kennis", *argv[1:])
+    try:
+        result = subprocess.run(
+            argv,
+            cwd=project,
+            stdin=subprocess.DEVNULL,
+            capture_output=True,
+            encoding="utf-8",
+            errors="replace",
+            timeout=_HANDOVER_TIMEOUT_SECONDS,
+            check=False,
+        )
+    except subprocess.TimeoutExpired:
+        return KennisStepFailed(
+            shown, f"kennis did not answer within {_HANDOVER_TIMEOUT_SECONDS:g} s"
+        )
+    except OSError as error:
+        return KennisStepFailed(shown, f"kennis could not be run: {error}")
+    if result.returncode != 0:
+        # Both streams: kennis 0.14 prints `context packs`'s refusal and its
+        # hints on stdout, where `pack list` uses stderr.
+        output = f"{result.stderr}\n{result.stdout}"
+        hints = tuple(
+            line.strip().removeprefix("hint:").strip()
+            for line in output.splitlines()
+            if line.strip().startswith("hint:")
+        )
+        return KennisStepFailed(shown, _error_line(output, result.returncode), hints)
+    lines = [line.strip() for line in result.stdout.splitlines() if line.strip()]
+    return KennisStepDone(shown, lines[0] if lines else "")

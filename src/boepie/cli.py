@@ -15,6 +15,13 @@ import rich_click as click
 from boepie import __version__
 from boepie import _display as display
 from boepie._display import CliError, PlainMessage, console
+from boepie.kennis_pack import (
+    PACK_ID,
+    KennisNotInstalled,
+    KennisStepDone,
+    KennisStepFailed,
+    hand_pack_to_kennis,
+)
 from boepie.mcp_config import (
     DEFAULT_TARGETS,
     TARGET_NAMES,
@@ -410,7 +417,7 @@ def _register_agents(
     command: list[str],
     *,
     force: bool,
-) -> None:
+) -> list[TargetResult]:
     """Write the MCP launch config for each agent asked for.
 
     Scaffolding rather than convergence - fast, offline, per-workspace - so
@@ -446,3 +453,60 @@ def _register_agents(
             result = TargetResult(result.name, result.status, path, result.detail)
         results.append(result)
     _report_mcp_targets(results, target_dir, command)
+    return results
+
+
+@cli.command()
+@_DIRECTORY_OPTION
+@_FORCE_OPTION
+def setup(directory: str, force: bool) -> None:
+    """Make this workspace ready for Claude Code: register this boepie, and
+    hand boepie's pack to kennis when kennis is installed.
+
+    Run it with the workspace's own boepie (`uv run boepie setup`): the
+    registration names this environment, the one whose stimela libraries the
+    server will see. Claude Code only, at project scope (`.mcp.json`);
+    `boepie register --agents` reaches the other clients. The kennis step is
+    skipped, not failed, without kennis: boepie works without it.
+    """
+    target_dir = Path(directory).resolve()
+    command = server_command()
+    display.using(f"boepie {__version__} ({command[0]})")
+
+    results = _register_agents(target_dir, ("claude",), command, force=force)
+    failures = [f"registering {result.name}" for result in results if result.status == "failed"]
+    # `register` reports an agent that is not installed and moves on; here
+    # Claude Code is the only client, so without it nothing was set up.
+    if any(result.status == "skipped" for result in results):
+        failures.append("Claude Code is not installed (no `claude` on PATH)")
+
+    handover = hand_pack_to_kennis(target_dir)
+    match handover:
+        case KennisNotInstalled():
+            display.operation(
+                "Skipped", "kennis - not installed, so no pack to hand over", style="muted"
+            )
+        case steps:
+            for step in steps:
+                match step:
+                    case KennisStepDone(argv=argv, summary=summary):
+                        display.operation(
+                            "Ran", f"{' '.join(argv)}" + (f" - {summary}" if summary else "")
+                        )
+                    case KennisStepFailed(argv=argv, reason=reason, hints=hints):
+                        display.note(f"{' '.join(argv)} failed: {reason}")
+                        for hint in hints:
+                            display.hint(f"kennis: {hint}")
+                        failures.append(" ".join(argv))
+            if not failures:
+                # Both use the network or write into the project, so they are
+                # the user's to run, when they choose.
+                display.next_step(
+                    "kennis corpus sync",
+                    note=f"to fetch the papers and documentation {PACK_ID} declares",
+                )
+                display.next_step(
+                    "kennis context sync", note="to copy its guides into this project"
+                )
+    if failures:
+        raise CliError(f"setup did not finish: {'; '.join(failures)}.")
