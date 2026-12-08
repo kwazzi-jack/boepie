@@ -308,3 +308,40 @@ file = "src/boepie/pipeline/ms/extraction.py"
 old = ' where ANTENNA1 != ANTENNA2"'
 new = '"'
 tests = ["tests/stack/test_measurement_set_extraction.py::test_baselines_are_the_physical_lengths_of_the_pairs_with_data"]
+
+# --- the kennis pack (step 1b) ---------------------------------------------
+
+[[injection]]
+label = "boepie looks for a pack id the pack file does not declare"
+file = "src/boepie/kennis_pack.py"
+old = 'PACK_ID: Final = "radio-data-reduction"'
+new = 'PACK_ID: Final = "stimela"'
+tests = ["tests/test_pack.py::test_the_pack_file_declares_the_id_boepie_looks_for"]
+
+[[injection]]
+label = "a shipped guide names a private library"
+file = "src/boepie/pack/content/cabs/wsclean.md"
+old = "# Citations\n"
+new = "See also breifast.\n\n# Citations\n"
+tests = ["tests/test_pack.py::test_no_shipped_file_names_a_private_library_or_a_removed_tool[private]"]
+
+[[injection]]
+label = "a shipped guide names a removed tool"
+file = "src/boepie/pack/content/index.md"
+old = 'kennis `search` in `docs`'
+new = '`search_docs`'
+tests = ["tests/test_pack.py::test_no_shipped_file_names_a_private_library_or_a_removed_tool[removed]"]
+
+[[injection]]
+label = "a shipped guide cites a paper the pack does not declare"
+file = "src/boepie/pack/content/cabs/wsclean.md"
+old = "- offringaWscleanImplementationFast2014"
+new = "- offringaWscleanImplementationFast2015"
+tests = ["tests/test_pack.py::test_every_cited_paper_is_declared"]
+
+[[injection]]
+label = "a shipped file changes without kennis pack update"
+file = "src/boepie/pack/content/index.md"
+old = "Read this file first"
+new = "Read this first"
+tests = ["tests/test_pack.py::test_kennis_validates_the_pack"]

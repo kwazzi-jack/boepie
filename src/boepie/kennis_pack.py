@@ -34,7 +34,7 @@ from pydantic import BaseModel, ValidationError
 # The id the pack declares in `pack.id`, and so the id `pack list` shows.
 # Not `boepie`: the pack describes stimela, and kennis names a pack's file
 # after its id, which the plan calls `stimela.ken.yml`.
-PACK_ID: Final = "stimela"
+PACK_ID: Final = "radio-data-reduction"
 
 # Measured at 0.33 s for kennis 0.6.1. Every server start pays
 # it before the handshake completes, so the bound is generous enough for a

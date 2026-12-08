@@ -243,10 +243,12 @@ def test_another_format_version_is_kennis_unable_to_answer(
 @pytest.mark.parametrize(
     "stdout",
     [
-        pytest.param("  stimela  0.3.0, 12 files\n", id="rows"),
+        pytest.param("  radio-data-reduction  0.3.0, 12 files\n", id="rows"),
         pytest.param("", id="empty"),
         pytest.param('{"format_version": 1}', id="no-packs"),
-        pytest.param('{"format_version": 1, "packs": [{"id": "stimela"}]}', id="no-version"),
+        pytest.param(
+            '{"format_version": 1, "packs": [{"id": "radio-data-reduction"}]}', id="no-version"
+        ),
         pytest.param("[1, 2]", id="not-an-object"),
     ],
 )

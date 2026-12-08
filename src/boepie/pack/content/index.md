@@ -1,45 +1,32 @@
-# Stimela knowledge base
+# Radio interferometry data reduction: guides
 
-Selective map of the curated knowledge bundle. Read this file first, then
-jump straight to the file that matches your question - do not browse the
-whole tree.
+A selective map of the guides this pack puts in a project's `.context/`.
+Read this file first, then open the one guide that matches the question -
+do not browse the whole tree.
 
-## Escalation ladder
+## Where to look
 
-| Question shape | Where to look |
-|-----------------|----------------|
-| "What are this cab's parameters / defaults / choices?" | `get_cab_schema`, `get_cab_docs`, `get_cab_params` (live, authoritative - never this bundle) |
-| "How do I structure this pipeline / task?" | `playbooks/` |
-| "What does this recipe-language feature mean, how do I write it?" | `concepts/` |
-| "What does this specific cab do, when do I reach for it, what are its gotchas?" | `cabs/` |
-| "How do I use stimela / quartical / wsclean itself?" | `search_docs`, then `read_docs` |
-| "Why does this algorithm behave this way?" | `literature/` stub, then `read_literature` |
-| "What did this user write down themselves?" | `search_notes`, then `read_notes` |
-| "What is even in the corpus?" | `list_corpus` |
+| Question | Where to look |
+|---|---|
+| "What are this cab's parameters, defaults or choices?" | boepie's `get_cab_schema`, `get_cab_docs`, `get_cab_params` - live and authoritative, never these guides |
+| "What does this MeasurementSet hold?" | boepie's `get_ms_summary`, `get_ms_info`, `get_ms_fields` |
+| "How do I structure this pipeline or task?" | `playbooks/` |
+| "What does this recipe-language feature mean, and how do I write it?" | `concepts/` |
+| "What does this cab do, when do I reach for it, what goes wrong?" | `cabs/` |
+| "How do I use stimela, QuartiCal or WSClean itself?" | kennis `search` in `docs` |
+| "Why does this algorithm behave this way?" | kennis `search` in `literature`, by the citekey a guide cites |
 
 ## Layout
 
-- `concepts/` - recipe language, substitution, backends, loops
-- `playbooks/` - task-to-cab strategies (imaging, selfcal, flagging)
-- `cabs/` - what/when/gotchas per cab; no parameter tables, cites papers
-- `literature/` - one stub per paper: abstract + `read_literature` handle
-- `apply-log.md` - update history, newest first
-- `manifest.json` - bundle_version, cultcargo_version, boepie_version, generated_at
-
-## Read handles
-
-Corpus documents (literature, docs, notes) are addressed by an opaque `id`
-such as `aB3dE9fGhI`, which is stable across renames and regrouping. Copy it
-from a `search_*` hit's `read:` line, or from `list_corpus`. A citekey,
-arXiv id, or exact title also resolves, which is why the stubs in
-`literature/` can cite a citekey directly - but never invent a handle.
-
-Note that this bundle is different: `search_context` returns file paths, and
-you open those with your own file tools. There is no `read_context`.
+- `concepts/` - recipe language, substitution, backends, loops, file staging
+- `playbooks/` - task-to-cab strategies: continuum imaging, self-calibration,
+  flagging, cross-calibration
+- `cabs/` - what, when and gotchas per cab; no parameter tables; cites papers
+  by citekey
 
 ## Rule
 
-Parameter values, defaults, and choices are never stored here: they drift
-with the installed cult-cargo version and go stale silently. Always get them
-live through the MCP cab tools (L1), and treat this bundle (L2) as strategy
-and concepts only.
+Parameter values, defaults and choices are never written here: they change
+with the installed cult-cargo and would go stale without notice. Get them
+from boepie's cab tools, and read these guides for strategy and concepts
+only.
