@@ -278,3 +278,33 @@ file = "src/boepie/pipeline/cabs.py"
 old = "import fnmatch\n"
 new = "import fnmatch\n\nfrom fastmcp import Context\n"
 tests = ["tests/test_architecture.py::test_a_pipeline_module_imports_no_protocol_and_no_command_line[boepie.pipeline.cabs]"]
+
+# --- exact MeasurementSet quantities (step 1a, concerns #34, #35) ----------
+
+[[injection]]
+label = "the flag fraction is read from the first rows"
+file = "src/boepie/pipeline/ms/extraction.py"
+old = 'as TOTAL from $tb"'
+new = 'as TOTAL from $tb where rownr() < 1000"'
+tests = ["tests/stack/test_measurement_set_extraction.py::test_the_flagged_fraction_counts_every_row"]
+
+[[injection]]
+label = "a row flag is ignored"
+file = "src/boepie/pipeline/ms/extraction.py"
+old = '"FLAG || FLAG_ROW" if'
+new = '"FLAG" if'
+tests = ["tests/stack/test_measurement_set_extraction.py::test_a_row_flag_flags_every_cell_of_its_row"]
+
+[[injection]]
+label = "every antenna pair counts as a baseline, with data or not"
+file = "src/boepie/pipeline/ms/extraction.py"
+old = "    lengths = np.linalg.norm(positions[antenna1] - positions[antenna2], axis=1)\n"
+new = "    antenna1, antenna2 = np.triu_indices(len(positions), 1)\n    lengths = np.linalg.norm(positions[antenna1] - positions[antenna2], axis=1)\n"
+tests = ["tests/stack/test_measurement_set_extraction.py::test_baselines_are_the_physical_lengths_of_the_pairs_with_data"]
+
+[[injection]]
+label = "an autocorrelation counts as a baseline"
+file = "src/boepie/pipeline/ms/extraction.py"
+old = ' where ANTENNA1 != ANTENNA2"'
+new = '"'
+tests = ["tests/stack/test_measurement_set_extraction.py::test_baselines_are_the_physical_lengths_of_the_pairs_with_data"]

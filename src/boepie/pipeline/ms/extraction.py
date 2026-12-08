@@ -18,7 +18,7 @@ from pathlib import Path
 from typing import Any
 
 import numpy as np
-from casacore.tables import table
+from casacore.tables import table, taql
 
 # MJD epoch: 1858-11-17 00:00:00 UTC. MeasurementSets store times as
 # "seconds since the MJD epoch", so converting is a flat offset and does not
@@ -151,7 +151,7 @@ def extract_ms_metadata(ms_path: Path) -> dict[str, Any]:
         if metadata["number_of_rows"] > 0:
             metadata.update(extract_time_info(tb))
             metadata.update(extract_uv_info(tb))
-            metadata.update(extract_flag_info(tb, metadata["number_of_rows"]))
+            metadata.update(extract_flag_info(tb))
             metadata.update(extract_scan_info(tb))
 
         n_ant = metadata.get("number_of_antennas", 0)
@@ -377,27 +377,49 @@ def extract_time_info(tb: table) -> dict[str, Any]:
 
 
 def extract_uv_info(tb: table) -> dict[str, Any]:
-    n_rows = tb.nrows()
-    sample_size = min(10000, n_rows)
-    if "UVW" not in tb.colnames():
-        return {"baseline_lengths": None, "uv_range": None}
+    """Physical length range of the baselines that hold data, in metres.
 
-    row_indices = np.linspace(0, n_rows - 1, sample_size, dtype=int)
-    uvw = tb.getcol("UVW", startrow=int(row_indices[0]), nrow=len(row_indices))
-    baseline_lengths_m = np.sqrt(uvw[:, 0] ** 2 + uvw[:, 1] ** 2)
+    Read from ANTENNA positions over the distinct cross-correlation pairs in
+    the main table, so it is exact and covers every row. A physical length
+    bounds every projection of it, so the maximum gives the finest
+    resolution the array reaches at any hour angle, not this observation's
+    uv extent.
+    """
+    if not {"ANTENNA1", "ANTENNA2"} <= set(tb.colnames()):
+        return {"baseline_lengths": None, "uv_range": None}
+    with table(tb.getkeyword("ANTENNA"), ack=False) as antennas:
+        if "POSITION" not in antennas.colnames() or antennas.nrows() == 0:
+            return {"baseline_lengths": None, "uv_range": None}
+        positions = antennas.getcol("POSITION")
+    with taql("select distinct ANTENNA1, ANTENNA2 from $tb where ANTENNA1 != ANTENNA2") as pairs:
+        if pairs.nrows() == 0:
+            return {"baseline_lengths": None, "uv_range": None}
+        antenna1 = pairs.getcol("ANTENNA1")
+        antenna2 = pairs.getcol("ANTENNA2")
+    lengths = np.linalg.norm(positions[antenna1] - positions[antenna2], axis=1)
     return {
-        "baseline_lengths": (float(np.min(baseline_lengths_m)), float(np.max(baseline_lengths_m))),
+        "baseline_lengths": (float(np.min(lengths)), float(np.max(lengths))),
         "uv_range": None,
     }
 
 
-def extract_flag_info(tb: table, n_rows: int) -> dict[str, Any]:
+def extract_flag_info(tb: table) -> dict[str, Any]:
+    """Fraction of all visibility cells flagged, counted over every row.
+
+    FLAG_ROW set flags its whole row whatever FLAG holds. casacore does the
+    counting row by row, so the column is never loaded whole, and rows of
+    different shape (spectral windows with different channel counts) count
+    alike.
+    """
     if "FLAG" not in tb.colnames():
         return {"flagged_fraction": 0.0}
-    sample_size = min(1000, n_rows)
-    row_indices = np.linspace(0, n_rows - 1, sample_size, dtype=int)
-    flags = tb.getcol("FLAG", startrow=int(row_indices[0]), nrow=len(row_indices))
-    return {"flagged_fraction": float(np.mean(flags))}
+    flagged = "FLAG || FLAG_ROW" if "FLAG_ROW" in tb.colnames() else "FLAG"
+    with taql(
+        f"select gsum(ntrue({flagged})) as FLAGGED, gsum(nelements(FLAG)) as TOTAL from $tb"
+    ) as counts:
+        total = int(counts.getcell("TOTAL", 0))
+        flagged_cells = int(counts.getcell("FLAGGED", 0))
+    return {"flagged_fraction": flagged_cells / total if total else 0.0}
 
 
 def extract_scan_info(tb: table) -> dict[str, Any]:
