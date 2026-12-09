@@ -486,27 +486,19 @@ def setup(directory: str, force: bool) -> None:
             display.operation(
                 "Skipped", "kennis - not installed, so no pack to hand over", style="muted"
             )
-        case steps:
-            for step in steps:
-                match step:
-                    case KennisStepDone(argv=argv, summary=summary):
-                        display.operation(
-                            "Ran", f"{' '.join(argv)}" + (f" - {summary}" if summary else "")
-                        )
-                    case KennisStepFailed(argv=argv, reason=reason, hints=hints):
-                        display.note(f"{' '.join(argv)} failed: {reason}")
-                        for hint in hints:
-                            display.hint(f"kennis: {hint}")
-                        failures.append(" ".join(argv))
+        case KennisStepDone(argv=argv, summary=summary):
+            display.operation("Ran", f"{' '.join(argv)}" + (f" - {summary}" if summary else ""))
             if not failures:
-                # Both use the network or write into the project, so they are
-                # the user's to run, when they choose.
+                # It uses the network, so it is the user's to run, when they
+                # choose.
                 display.next_step(
                     "kennis corpus sync",
-                    note=f"to fetch the papers and documentation {PACK_ID} declares",
+                    note=f"to fetch the papers, documentation and guides {PACK_ID} declares",
                 )
-                display.next_step(
-                    "kennis context sync", note="to copy its guides into this project"
-                )
+        case KennisStepFailed(argv=argv, reason=reason, hints=hints):
+            display.note(f"{' '.join(argv)} failed: {reason}")
+            for hint in hints:
+                display.hint(f"kennis: {hint}")
+            failures.append(" ".join(argv))
     if failures:
         raise CliError(f"setup did not finish: {'; '.join(failures)}.")

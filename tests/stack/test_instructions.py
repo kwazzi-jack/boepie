@@ -93,10 +93,13 @@ def test_no_case_names_a_tool_kennis_no_longer_has(holding: KennisHolding) -> No
     assert not _kennis_tools_mentioned(instructions_for(holding)) & REMOVED_KENNIS_TOOLS
 
 
-def test_with_the_pack_the_command_that_brings_its_guides_is_given() -> None:
-    """kennis lists the pack, but cannot know whether this project has
-    taken its guides into `context`."""
-    assert f"`kennis context packs {PACK_ID}`" in instructions_for(PackHeld("0.3.0"))
+def test_with_the_pack_the_guides_are_placed_in_notes_under_its_id() -> None:
+    """The guides are machine-wide notes; kennis's listing names the pack
+    but not where its guides are filed."""
+    held = instructions_for(PackHeld("0.3.0"))
+    assert "`notes`" in held
+    assert f"`{PACK_ID}`" in held
+    assert "kennis context" not in held
 
 
 @pytest.mark.parametrize("holding", HOLDINGS, ids=lambda holding: type(holding).__name__)

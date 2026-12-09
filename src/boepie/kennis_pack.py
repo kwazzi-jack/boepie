@@ -191,26 +191,19 @@ class KennisStepFailed:
 KennisStep: TypeAlias = KennisStepDone | KennisStepFailed
 
 
-def hand_pack_to_kennis(project: Path) -> KennisNotInstalled | list[KennisStep]:
-    """Install boepie's pack into kennis and declare it for `project`.
+def hand_pack_to_kennis(project: Path) -> KennisNotInstalled | KennisStep:
+    """Install boepie's pack into kennis, running in `project`.
 
-    Two commands, each run in `project`: `kennis pack install <pack file>`,
-    which kennis answers `Unchanged` on a second run, then `kennis context
-    packs <id>`, which adds the id to the project's declaration and never
-    drops another pack. The second runs only if the first succeeded: a
-    project declaring a pack kennis does not hold gets nothing from it.
-    Neither touches the network; the syncs that do are left to the user.
+    One command, `kennis pack install <pack file>`, which kennis answers
+    `Unchanged` on a second run and which touches no network. Every part of
+    the pack - papers, documentation and guides - is machine-wide corpus, so
+    nothing is declared for the project; `kennis corpus sync`, which fetches
+    and copies them, is left to the user.
     """
     executable = _find_kennis()
     if executable is None:
         return KennisNotInstalled()
-    steps: list[KennisStep] = []
-    for arguments in (("pack", "install", str(PACK_FILE)), ("context", "packs", PACK_ID)):
-        step = _run_kennis((executable, *arguments), project)
-        steps.append(step)
-        if isinstance(step, KennisStepFailed):
-            break
-    return steps
+    return _run_kennis((executable, "pack", "install", str(PACK_FILE)), project)
 
 
 def _run_kennis(argv: tuple[str, ...], project: Path) -> KennisStep:
@@ -233,8 +226,8 @@ def _run_kennis(argv: tuple[str, ...], project: Path) -> KennisStep:
     except OSError as error:
         return KennisStepFailed(shown, f"kennis could not be run: {error}")
     if result.returncode != 0:
-        # Both streams: kennis 0.14 prints `context packs`'s refusal and its
-        # hints on stdout, where `pack list` uses stderr.
+        # Both streams: kennis 0.14 printed `context packs`'s refusal and its
+        # hints on stdout, where `pack list` uses stderr (concern #37).
         output = f"{result.stderr}\n{result.stdout}"
         hints = tuple(
             line.strip().removeprefix("hint:").strip()

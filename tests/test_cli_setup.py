@@ -17,7 +17,7 @@ import pytest
 from click.testing import CliRunner
 
 from boepie import cli
-from boepie.kennis_pack import PACK_FILE, PACK_ID
+from boepie.kennis_pack import PACK_FILE
 from boepie.mcp_config import server_command
 
 REAL_RUN = subprocess.run
@@ -116,37 +116,52 @@ def test_without_kennis_the_pack_is_skipped_and_setup_succeeds(
     assert "Skipped kennis" in output
 
 
-def test_with_kennis_the_pack_is_installed_then_declared_for_the_workspace(
+def test_with_kennis_setup_installs_the_pack_and_nothing_else(
     workspace: Path,
     tmp_path: Path,
     agent_calls: list[tuple[list[str], str]],
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
+    """One kennis command: the guides are notes, so nothing is declared for
+    the project and no `.context/` is written."""
     calls = _recording_kennis(tmp_path / "bin", monkeypatch)
 
     exit_code, output = _setup(workspace)
 
     assert exit_code == 0, output
     assert PACK_FILE.is_file()
-    assert _kennis_calls(calls) == [
-        (str(workspace.resolve()), f"pack install {PACK_FILE}"),
-        (str(workspace.resolve()), f"context packs {PACK_ID}"),
-    ]
+    assert _kennis_calls(calls) == [(str(workspace.resolve()), f"pack install {PACK_FILE}")]
+    assert not (workspace / ".context").exists()
 
 
-def test_a_failed_install_is_reported_and_nothing_is_declared(
+def test_after_the_install_setup_names_the_sync_that_brings_the_pack_in(
     workspace: Path,
     tmp_path: Path,
     agent_calls: list[tuple[list[str], str]],
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    calls = _recording_kennis(tmp_path / "bin", monkeypatch, failing="pack install")
+    _recording_kennis(tmp_path / "bin", monkeypatch)
+
+    exit_code, output = _setup(workspace)
+
+    assert exit_code == 0, output
+    assert "kennis corpus sync" in output
+    assert "kennis context" not in output
+
+
+def test_a_failed_install_is_reported(
+    workspace: Path,
+    tmp_path: Path,
+    agent_calls: list[tuple[list[str], str]],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    _recording_kennis(tmp_path / "bin", monkeypatch, failing="pack install")
 
     exit_code, output = _setup(workspace)
 
     assert exit_code != 0
     assert "the store is read-only" in output
-    assert [argv for _, argv in _kennis_calls(calls)] == [f"pack install {PACK_FILE}"]
+    assert "kennis corpus sync" not in output
 
 
 def test_kennis_s_reason_and_hints_are_shown_from_whichever_stream_it_used(
@@ -155,16 +170,15 @@ def test_kennis_s_reason_and_hints_are_shown_from_whichever_stream_it_used(
     agent_calls: list[tuple[list[str], str]],
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """kennis 0.14 prints `context packs`'s refusal on stdout, not stderr;
-    measured with no context bundle in the project."""
+    """kennis 0.14 printed `context packs`'s refusal on stdout, not stderr
+    (concern #37); boepie reads both streams for any kennis command."""
     directory = tmp_path / "bin"
     directory.mkdir()
     executable = directory / "kennis"
     executable.write_text(
         "#!/bin/sh\n"
-        'if [ "$1" = "pack" ]; then echo "Installed radio-data-reduction"; exit 0; fi\n'
-        'echo "error: no context bundle found in this directory or any parent"\n'
-        'echo "  hint: run \\`kennis context init\\`"\n'
+        'echo "error: no kennis corpus here"\n'
+        'echo "  hint: run \\`kennis corpus init\\`"\n'
         "exit 1\n",
         encoding="utf-8",
     )
@@ -174,5 +188,5 @@ def test_kennis_s_reason_and_hints_are_shown_from_whichever_stream_it_used(
     exit_code, output = _setup(workspace)
 
     assert exit_code != 0
-    assert "no context bundle found" in output
-    assert "kennis context init" in output
+    assert "no kennis corpus here" in output
+    assert "kennis corpus init" in output

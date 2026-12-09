@@ -64,6 +64,17 @@ def test_the_pack_file_declares_the_id_boepie_looks_for() -> None:
     assert (pack["id"], pack["name"]) == (PACK_ID, PACK_NAME)
 
 
+def test_the_guides_are_notes_for_the_machine_not_context_for_one_project() -> None:
+    """Brian, 2026-12-09: the guides are general knowledge about stimela and
+    reduction, so they go to kennis's machine-wide notes, and no part of the
+    pack needs a project's `.context/` bundle."""
+    pack = _pack()
+    assert "context" not in pack
+    corpus = pack["corpus"]
+    assert isinstance(corpus, dict)
+    assert [entry["source"] for entry in corpus.get("notes", [])] == ["content/"]
+
+
 def test_the_pack_ships_content() -> None:
     """A pack whose block lists nothing would pass every other test here."""
     assert len(_shipped_files()) >= 30

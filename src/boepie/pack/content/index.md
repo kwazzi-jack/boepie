@@ -1,8 +1,8 @@
 # Radio interferometry data reduction: guides
 
-A selective map of the guides this pack puts in a project's `.context/`.
-Read this file first, then open the one guide that matches the question -
-do not browse the whole tree.
+A selective map of the guides this pack files in kennis's `notes`, under
+`radio-data-reduction/`. Read this note first, then `read` the one guide
+that matches the question - do not read the whole tree.
 
 ## Where to look
 

@@ -106,8 +106,7 @@ def _knowledge(holding: KennisHolding) -> str:
                 f"a recipe-language feature means, or why a method works, "
                 f"`search` kennis first. Parameter facts still come from the cab "
                 f"tools above: they are live, and kennis's copy is not. The "
-                f"guides reach this project's `context` once it has run "
-                f"`kennis context packs {PACK_ID}`."
+                f"guides are in `notes`, filed under `{PACK_ID}`."
             )
         case PackNotHeld():
             return (

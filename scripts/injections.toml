@@ -48,8 +48,8 @@ tests = ["tests/test_kennis_pack.py::test_a_half_written_pack_is_not_held"]
 [[injection]]
 label = "kennis inherits the server's stdin"
 file = "src/boepie/kennis_pack.py"
-old = "            stdin=subprocess.DEVNULL,\n"
-new = ""
+old = "            [executable, \"pack\", \"list\", \"--json\"],\n            stdin=subprocess.DEVNULL,\n"
+new = "            [executable, \"pack\", \"list\", \"--json\"],\n"
 tests = ["tests/test_kennis_pack.py::test_stdin_is_closed"]
 
 [[injection]]
@@ -342,7 +342,7 @@ tests = ["tests/test_pack.py::test_every_cited_paper_is_declared"]
 [[injection]]
 label = "a shipped file changes without kennis pack update"
 file = "src/boepie/pack/content/index.md"
-old = "Read this file first"
+old = "Read this note first"
 new = "Read this first"
 tests = ["tests/test_pack.py::test_kennis_validates_the_pack"]
 
@@ -363,13 +363,6 @@ new = '`search_docs` kennis first'
 tests = ["tests/stack/test_instructions.py::test_no_case_names_a_tool_kennis_no_longer_has[PackHeld]"]
 
 [[injection]]
-label = "the held text gives the context command another pack id"
-file = "src/boepie/instructions.py"
-old = '`kennis context packs {PACK_ID}`'
-new = '`kennis context packs stimela`'
-tests = ["tests/stack/test_instructions.py::test_with_the_pack_the_command_that_brings_its_guides_is_given"]
-
-[[injection]]
 label = "boepie names the pack differently from the pack file"
 file = "src/boepie/kennis_pack.py"
 old = 'PACK_NAME: Final = "Radio interferometry data reduction"'
@@ -379,32 +372,18 @@ tests = ["tests/test_pack.py::test_the_pack_file_declares_the_id_boepie_looks_fo
 # --- boepie setup (step 1e) ------------------------------------------------
 
 [[injection]]
-label = "setup declares the pack before kennis holds it"
-file = "src/boepie/kennis_pack.py"
-old = '(("pack", "install", str(PACK_FILE)), ("context", "packs", PACK_ID))'
-new = '(("context", "packs", PACK_ID), ("pack", "install", str(PACK_FILE)))'
-tests = ["tests/test_cli_setup.py::test_with_kennis_the_pack_is_installed_then_declared_for_the_workspace"]
-
-[[injection]]
-label = "setup declares the pack after a failed install"
-file = "src/boepie/kennis_pack.py"
-old = "        if isinstance(step, KennisStepFailed):\n            break\n"
-new = ""
-tests = ["tests/test_cli_setup.py::test_a_failed_install_is_reported_and_nothing_is_declared"]
-
-[[injection]]
 label = "setup hands kennis a pack path that does not exist"
 file = "src/boepie/kennis_pack.py"
 old = 'PACK_FILE: Final = Path(__file__).resolve().parent / "pack" /'
 new = 'PACK_FILE: Final = Path(__file__).resolve().parent / "packs" /'
-tests = ["tests/test_cli_setup.py::test_with_kennis_the_pack_is_installed_then_declared_for_the_workspace"]
+tests = ["tests/test_cli_setup.py::test_with_kennis_setup_installs_the_pack_and_nothing_else"]
 
 [[injection]]
 label = "setup runs kennis outside the workspace"
 file = "src/boepie/kennis_pack.py"
 old = "            cwd=project,\n"
 new = ""
-tests = ["tests/test_cli_setup.py::test_with_kennis_the_pack_is_installed_then_declared_for_the_workspace"]
+tests = ["tests/test_cli_setup.py::test_with_kennis_setup_installs_the_pack_and_nothing_else"]
 
 [[injection]]
 label = "setup registers every workspace agent, not Claude Code alone"
@@ -426,3 +405,40 @@ file = "src/boepie/kennis_pack.py"
 old = 'output = f"{result.stderr}\n{result.stdout}"'
 new = 'output = result.stderr'
 tests = ["tests/test_cli_setup.py::test_kennis_s_reason_and_hints_are_shown_from_whichever_stream_it_used"]
+
+# --- the guides as notes (step 1f) ------------------------------------------
+
+[[injection]]
+label = "the pack ships its guides as context again"
+file = "src/boepie/pack/radio-data-reduction.ken.yml"
+old = "  notes:\n    - {\n        source: \"content/\","
+new = "  others:\n    - {\n        source: \"content/\","
+tests = ["tests/test_pack.py::test_the_guides_are_notes_for_the_machine_not_context_for_one_project"]
+
+[[injection]]
+label = "setup still declares the pack for the project"
+file = "src/boepie/kennis_pack.py"
+old = 'return _run_kennis((executable, "pack", "install", str(PACK_FILE)), project)'
+new = "_run_kennis((executable, \"pack\", \"install\", str(PACK_FILE)), project)\n    return _run_kennis((executable, \"context\", \"packs\", PACK_ID), project)"
+tests = ["tests/test_cli_setup.py::test_with_kennis_setup_installs_the_pack_and_nothing_else"]
+
+[[injection]]
+label = "setup names the sync even after a failed install"
+file = "src/boepie/cli.py"
+old = """            failures.append(" ".join(argv))\n"""
+new = """            failures.append(" ".join(argv))\n            display.next_step("kennis corpus sync")\n"""
+tests = ["tests/test_cli_setup.py::test_a_failed_install_is_reported"]
+
+[[injection]]
+label = "setup tells the user to sync context"
+file = "src/boepie/cli.py"
+old = "\"kennis corpus sync\",\n"
+new = "\"kennis context sync\",\n"
+tests = ["tests/test_cli_setup.py::test_after_the_install_setup_names_the_sync_that_brings_the_pack_in"]
+
+[[injection]]
+label = "the held text says the guides are in context"
+file = "src/boepie/instructions.py"
+old = 'guides are in `notes`, filed under `{PACK_ID}`.'
+new = 'guides are in `context`, after `kennis context packs {PACK_ID}`.'
+tests = ["tests/stack/test_instructions.py::test_with_the_pack_the_guides_are_placed_in_notes_under_its_id"]
