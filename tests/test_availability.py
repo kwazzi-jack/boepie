@@ -32,7 +32,8 @@ STIMELA_TOOLS = (
     "run_recipe",
 )
 MEASUREMENT_SET_TOOLS = ("get_ms_summary", "get_ms_info", "get_ms_fields")
-EVERY_TOOL = {*STIMELA_TOOLS, *MEASUREMENT_SET_TOOLS}
+# get_runtime_status belongs to no group: it answers whatever is missing.
+EVERY_TOOL = {*STIMELA_TOOLS, *MEASUREMENT_SET_TOOLS, "get_runtime_status"}
 
 
 def _hide(monkeypatch: pytest.MonkeyPatch, *modules: str) -> None:

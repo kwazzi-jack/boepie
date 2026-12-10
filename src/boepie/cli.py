@@ -197,6 +197,24 @@ def serve() -> None:
     create_server().run("stdio", show_banner=False)
 
 
+@cli.command()
+def doctor() -> None:
+    """Report the environment boepie runs in and which of its tools can answer.
+
+    The same report the MCP tool get_runtime_status gives. Exits 1 when a
+    tool group is unavailable, so a script can check an environment.
+    """
+    from boepie.availability import TOOL_GROUPS
+    from boepie.kennis_pack import read_kennis_holding
+    from boepie.server import assess_group
+    from boepie.status import every_group_ready, status_report
+
+    assessed = tuple((group, assess_group(group)) for group in TOOL_GROUPS)
+    click.echo(status_report(assessed, read_kennis_holding()), nl=False)
+    if not every_group_ready(assessed):
+        raise SystemExit(1)
+
+
 def _plural(count: int, noun: str, plural: str = "") -> str:
     """`1 document`, `2 documents` - the count and its noun, agreeing.
 

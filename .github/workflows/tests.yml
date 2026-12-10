@@ -9,8 +9,7 @@ name: tests
 
 on:
   push:
-    # `v0.2` while the rebuild lives on its own branch; drop it at the merge.
-    branches: [main, v0.2]
+    branches: [main]
   pull_request:
   workflow_dispatch:
 

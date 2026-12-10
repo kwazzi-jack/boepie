@@ -548,23 +548,15 @@ tests = ["tests/test_availability.py::test_without_casacore_a_measurement_set_to
 [[injection]]
 label = "a refused tool is left out of the tool list"
 file = "src/boepie/server.py"
-old = """            server.add_tool(
-                _unavailable(
-                    PackageMissing("""
-new = """            continue
-            server.add_tool(
-                _unavailable(
-                    PackageMissing("""
+old = "        server.add_tool(_unavailable(_refusal(tool, group, outcome)))\n"
+new = "        continue\n"
 tests = ["tests/test_availability.py::test_the_server_lists_every_tool_whatever_is_missing"]
 
 [[injection]]
 label = "an import error is raised rather than refused"
 file = "src/boepie/server.py"
-old = """        except ImportError as error:
-            return ImportFailed("""
-new = """        except ImportError as error:
-            raise
-            return ImportFailed("""
+old = "            return GroupBroken(module=module_name, error=str(error))\n"
+new = "            raise\n"
 tests = ["tests/test_availability.py::test_a_package_that_is_present_but_fails_to_import_is_refused_with_its_error"]
 
 [[injection]]
@@ -577,6 +569,64 @@ tests = ["tests/stack/test_availability_with_stack.py::test_without_casacore_the
 [[injection]]
 label = "the server imports the pipeline at its top again"
 file = "src/boepie/server.py"
-old = "from boepie.availability import TOOL_GROUPS, ToolGroup, missing_packages\n"
-new = "from boepie.availability import TOOL_GROUPS, ToolGroup, missing_packages\nimport boepie.pipeline.measurement_set\n"
+old = "from boepie.status import status_report\n"
+new = "from boepie.status import status_report\nimport boepie.pipeline.measurement_set\n"
 tests = ["tests/test_availability.py::test_the_server_builds_in_a_fresh_interpreter_without_a_package"]
+
+# --- runtime status and doctor (unit step2b) --------------------------------
+
+[[injection]]
+label = "the status tool is registered only when every group is ready"
+file = "src/boepie/server.py"
+old = "    server.tool(get_runtime_status)\n"
+new = "    if all(isinstance(outcome, GroupReady) for _, outcome in assessed):\n        server.tool(get_runtime_status)\n"
+tests = ["tests/test_runtime_status.py::test_the_status_tool_is_listed_whatever_is_missing"]
+
+[[injection]]
+label = "the report gives the base interpreter's prefix, not the environment's"
+file = "src/boepie/status.py"
+old = 'f"environment: {sys.prefix}",'
+new = 'f"environment: {sys.base_prefix}",'
+tests = ["tests/test_runtime_status.py::test_the_report_names_the_environment_boepie_runs_in"]
+
+[[injection]]
+label = "a package is judged by its metadata alone"
+file = "src/boepie/status.py"
+old = "    importable = importlib.util.find_spec(package.import_name) is not None\n"
+new = "    importable = metadata_version is not None\n"
+tests = ["tests/test_runtime_status.py::test_a_hidden_package_is_reported_and_its_group_unavailable"]
+
+[[injection]]
+label = "an unavailable group leaves out the install command"
+file = "src/boepie/status.py"
+old = 'f"install with `{group.install_command}`, then restart the MCP server"'
+new = 'f"then restart the MCP server"'
+tests = ["tests/test_runtime_status.py::test_a_hidden_package_is_reported_and_its_group_unavailable"]
+
+[[injection]]
+label = "a broken group leaves out its import error"
+file = "src/boepie/status.py"
+old = 'f"{group.name} tools: unavailable - importing {module} failed: {error}; "'
+new = 'f"{group.name} tools: unavailable - importing {module} failed; "'
+tests = ["tests/test_runtime_status.py::test_a_broken_group_is_reported_with_its_import_error"]
+
+[[injection]]
+label = "doctor exits 0 whatever is unavailable"
+file = "src/boepie/cli.py"
+old = "    if not every_group_ready(assessed):\n        raise SystemExit(1)\n"
+new = "    if False:\n        raise SystemExit(1)\n"
+tests = ["tests/test_runtime_status.py::test_doctor_prints_the_report_and_fails_when_a_group_is_unavailable"]
+
+[[injection]]
+label = "doctor exits 1 even when everything is available"
+file = "src/boepie/cli.py"
+old = "    if not every_group_ready(assessed):\n        raise SystemExit(1)\n"
+new = "    if True:\n        raise SystemExit(1)\n"
+tests = ["tests/stack/test_runtime_status_with_stack.py::test_doctor_succeeds_and_reports_each_version_when_everything_is_installed"]
+
+[[injection]]
+label = "the report shows the group's declared tools rather than those it loaded"
+file = "src/boepie/status.py"
+old = "return f\"{group.name} tools: available ({', '.join(name for name, _ in functions)})\""
+new = "return f\"{group.name} tools: available ({', '.join(group.tools[:1])})\""
+tests = ["tests/test_runtime_status.py::test_an_available_group_lists_its_tools"]
