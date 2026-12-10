@@ -1,8 +1,9 @@
 """boepie runs under the workspace's interpreter, so it is written for its floor.
 
-The floor is 3.11 (concern #25). Parsing with `feature_version` rejects
-3.12 syntax - a `type` statement, `class C[T]` - on whatever interpreter
-runs the suite, so a newer CI job still catches it.
+The floor is 3.12 (Brian, 2026-12-10; concern #25 set 3.11). Parsing with
+`feature_version` rejects newer syntax - a type-parameter default (3.13), a
+t-string or an unparenthesised `except A, B` (3.14) - on whatever
+interpreter runs the suite, so a newer CI job still catches it.
 """
 
 from __future__ import annotations
@@ -14,7 +15,9 @@ from pathlib import Path
 import tomlkit
 
 REPOSITORY = Path(__file__).resolve().parent.parent
-FLOOR = (3, 11)
+FLOOR = (3, 12)
+# Nothing runs 3.15, and python-casacore has no wheel for it (concern #32).
+CEILING = (3, 15)
 
 
 def _python_files() -> list[Path]:
@@ -47,5 +50,6 @@ def test_the_local_interpreter_and_the_declared_floor_agree() -> None:
     requires = str(project["requires-python"])
 
     floor = ".".join(str(part) for part in FLOOR)
+    ceiling = ".".join(str(part) for part in CEILING)
     assert pinned == floor
-    assert re.fullmatch(rf">={re.escape(floor)}", requires.replace(" ", ""))
+    assert re.fullmatch(rf">={re.escape(floor)},<{re.escape(ceiling)}", requires.replace(" ", ""))

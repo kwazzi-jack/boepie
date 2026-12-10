@@ -28,7 +28,7 @@ import shutil
 import subprocess
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Final, TypeAlias
+from typing import Final
 
 from pydantic import BaseModel, ValidationError
 
@@ -93,7 +93,7 @@ class PackHeld:
     version: str
 
 
-KennisHolding: TypeAlias = KennisNotInstalled | KennisCannotAnswer | PackNotHeld | PackHeld
+type KennisHolding = KennisNotInstalled | KennisCannotAnswer | PackNotHeld | PackHeld
 
 
 def _find_kennis() -> str | None:
@@ -188,7 +188,7 @@ class KennisStepFailed:
     hints: tuple[str, ...] = ()
 
 
-KennisStep: TypeAlias = KennisStepDone | KennisStepFailed
+type KennisStep = KennisStepDone | KennisStepFailed
 
 
 def hand_pack_to_kennis(project: Path) -> KennisNotInstalled | KennisStep:

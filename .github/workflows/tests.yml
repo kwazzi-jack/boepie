@@ -30,21 +30,30 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          # The floor and the newest Python the stack has wheels for. Linux
-          # only, and no 3.15: the stack does not test macOS or 3.15 either,
-          # so boepie passing there would say nothing about a workspace
-          # (concerns #31, #32).
+          # Every Python `requires-python` admits, with the stack (kennis
+          # concern #364: a version nothing runs is a version nobody knows
+          # works). Linux only, and no 3.15: the stack has no macOS or
+          # Windows wheels and no cp315 one, so boepie passing there would
+          # say nothing about a workspace (concerns #31, #32; Brian,
+          # 2026-12-10, keeping #31).
           - os: ubuntu-latest
-            python: "3.11"
+            python: "3.12"
+            stack: true
+          - os: ubuntu-latest
+            python: "3.13"
             stack: true
           - os: ubuntu-latest
             python: "3.14"
             stack: true
-          # The global install has no stack, and this job is what proves the
-          # global commands run without one: a lazy import is invisible to
-          # the static walk in tests/test_architecture.py.
+          # As kennis: `ubuntu-latest` moves to Ubuntu 26 from 2026-10-19,
+          # so 24.04, the release most people run, is named as well, on the
+          # floor, which is also the Python it ships.
+          - os: ubuntu-24.04
+            python: "3.12"
+            stack: true
+          # What a global install runs: no stimela, no casacore.
           - os: ubuntu-latest
-            python: "3.11"
+            python: "3.12"
             stack: false
     steps:
       - uses: actions/checkout@v7

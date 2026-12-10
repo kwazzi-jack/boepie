@@ -1,14 +1,26 @@
 [project]
 name = "boepie"
 version = "0.1.0"
-description = "Add your description here"
+description = "An MCP server for radio interferometry data reduction: stimela cabs and recipes, and MeasurementSet inspection, served from the workspace's own environment."
 readme = "README.md"
 license = "GPL-3.0-or-later"
 license-files = ["LICENSE"]
 authors = [
     { name = "Brian Welman", email = "brianallisterwelman@gmail.com" }
 ]
-requires-python = ">=3.11"
+# The cap as kennis's: nothing runs 3.15, and python-casacore has no cp315
+# wheel (concern #32), so without it `uv sync` on 3.15 builds casacore.
+requires-python = ">=3.12,<3.15"
+classifiers = [
+    "Development Status :: 3 - Alpha",
+    "Intended Audience :: Science/Research",
+    "Operating System :: POSIX :: Linux",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Programming Language :: Python :: 3.14",
+    "Topic :: Scientific/Engineering :: Astronomy",
+]
 dependencies = [
     "click>=8.1.3",
     "fastmcp>=4.0.10,<5",
@@ -20,7 +32,7 @@ dependencies = [
 ]
 
 [build-system]
-requires = ["uv_build>=0.12.16,<0.13.0"]
+requires = ["uv_build>=0.13.5,<0.14.0"]
 build-backend = "uv_build"
 
 [dependency-groups]
@@ -42,6 +54,11 @@ stack = [
     "stimela>=2.2.0rc1,<3",
 ]
 
+[project.urls]
+Repository = "https://github.com/kwazzi-jack/boepie"
+Issues = "https://github.com/kwazzi-jack/boepie/issues"
+Changelog = "https://github.com/kwazzi-jack/boepie/blob/main/CHANGELOG.md"
+
 [project.scripts]
 boepie = "boepie.__main__:main"
 
@@ -49,7 +66,7 @@ boepie = "boepie.__main__:main"
 # 100, not kennis's 88: the code was already formatted at 100 when the gate
 # arrived, and 88 would have reformatted four more files for nothing.
 line-length = 100
-target-version = "py311"
+target-version = "py312"
 src = ["src", "tests"]
 
 [tool.ruff.lint]
@@ -70,7 +87,7 @@ select = ["E", "F", "I", "UP", "B", "SIM", "RUF", "ANN"]
 [tool.mypy]
 strict = true
 warn_unreachable = true
-python_version = "3.11"
+python_version = "3.12"
 
 # Third-party packages that ship no `py.typed` marker, named one by one rather
 # than with a blanket `ignore_missing_imports`, so the list says what boepie

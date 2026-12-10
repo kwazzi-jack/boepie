@@ -84,15 +84,15 @@ old = 'Answer parameter questions from the tools above.'
 new = 'Answer parameter questions from the tools above, or search_docs.'
 tests = ["tests/stack/test_instructions.py::test_without_the_pack_no_kennis_tool_is_named"]
 
-# --- the 3.11 floor --------------------------------------------------------
+# --- the 3.12 floor --------------------------------------------------------
 
 [[injection]]
-label = "a PEP 695 alias in a scanned file"
+label = "a type-parameter default (3.13) in a scanned file"
 # Not a module the suite imports: a SyntaxError there would stop pytest
 # before the dialect test could fail, and the row would say nothing.
 file = "scripts/check_commit_message.py"
 old = 'def body_lines(message: str) -> list[str]:'
-new = "type Lines = list[str]\n\n\ndef body_lines(message: str) -> Lines:"
+new = "def body_lines[T = str](message: str) -> list[str]:"
 tests = ["tests/test_dialect.py::test_every_python_file_parses_at_the_floor"]
 
 # --- the checks ------------------------------------------------------------
@@ -442,3 +442,68 @@ file = "src/boepie/instructions.py"
 old = 'guides are in `notes`, filed under `{PACK_ID}`.'
 new = 'guides are in `context`, after `kennis context packs {PACK_ID}`.'
 tests = ["tests/stack/test_instructions.py::test_with_the_pack_the_guides_are_placed_in_notes_under_its_id"]
+
+# --- CI/CD like kennis's (unit m0n) ------------------------------------------
+
+[[injection]]
+label = "the PyPI publisher's environment is renamed"
+file = ".github/workflows/release.yml"
+old = "      name: pypi\n"
+new = "      name: production\n"
+tests = ["tests/test_release.py::test_only_the_publishing_job_can_mint_an_upload_token[release.yml]"]
+
+[[injection]]
+label = "the release grants the upload token to every job"
+file = ".github/workflows/release.yml"
+old = "permissions:\n  contents: read\n"
+new = "permissions:\n  contents: read\n  id-token: write\n"
+tests = ["tests/test_release.py::test_only_the_publishing_job_can_mint_an_upload_token[release.yml]"]
+
+[[injection]]
+label = "the rehearsal uploads to PyPI itself"
+file = ".github/workflows/rehearse.yml"
+old = "          --publish-url https://test.pypi.org/legacy/\n"
+new = "          --publish-url https://upload.pypi.org/legacy/\n"
+tests = ["tests/test_release.py::test_only_the_publishing_job_can_mint_an_upload_token[rehearse.yml]"]
+
+[[injection]]
+label = "the release builds without comparing the tag with the version"
+file = ".github/workflows/release.yml"
+old = 'project="$(uv version --short)"'
+new = 'project="$GITHUB_REF_NAME"'
+tests = ["tests/test_release.py::test_a_release_refuses_a_tag_that_is_not_the_project_s_version"]
+
+[[injection]]
+label = "the release builds without waiting for passing tests"
+file = ".github/workflows/release.yml"
+old = "    needs: tested\n"
+new = ""
+tests = ["tests/test_release.py::test_a_release_is_built_only_from_a_commit_whose_tests_passed"]
+
+[[injection]]
+label = "the rehearsal skips Ubuntu 24.04"
+file = ".github/workflows/rehearse.yml"
+old = "        include:\n          - os: ubuntu-24.04\n            python: \"3.12\"\n"
+new = ""
+tests = ["tests/test_release.py::test_the_rehearsal_installs_on_every_pair_the_tests_run_on"]
+
+[[injection]]
+label = "the tests skip 3.13"
+file = ".github/workflows/tests.yml"
+old = "          - os: ubuntu-latest\n            python: \"3.13\"\n            stack: true\n"
+new = ""
+tests = ["tests/test_release.py::test_the_tests_run_on_every_python_the_project_admits"]
+
+[[injection]]
+label = "the floor goes back to 3.11"
+file = "pyproject.toml"
+old = 'requires-python = ">=3.12,<3.15"'
+new = 'requires-python = ">=3.11,<3.15"'
+tests = ["tests/test_dialect.py::test_the_local_interpreter_and_the_declared_floor_agree"]
+
+[[injection]]
+label = "the build backend excludes the uv that builds it"
+file = "pyproject.toml"
+old = 'requires = ["uv_build>=0.13.5,<0.14.0"]'
+new = 'requires = ["uv_build>=0.12.16,<0.13.0"]'
+tests = ["tests/test_dependencies.py::test_the_build_backend_admits_the_uv_that_builds_it"]

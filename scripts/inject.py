@@ -30,13 +30,13 @@ import tomllib
 import xml.etree.ElementTree as ElementTree
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Literal, TypeAlias
+from typing import Literal
 
 ROOT = Path(__file__).resolve().parent.parent
 TABLE = ROOT / "scripts" / "injections.toml"
 BACKUP_SUFFIX = ".inject-backup"
 
-VerdictKind: TypeAlias = Literal["CAUGHT", "WRONG FAILURE", "MISSED", "ERROR"]
+type VerdictKind = Literal["CAUGHT", "WRONG FAILURE", "MISSED", "ERROR"]
 
 # How pytest words a failure that is the test's own judgement: a rewritten
 # `assert`, an explicit `AssertionError`, and `pytest.fail` (which
