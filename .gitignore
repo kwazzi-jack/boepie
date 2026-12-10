@@ -19,6 +19,10 @@ wheels/
 # Internal design notes - kept local to this working copy, not shipped or merged.
 /design/
 
+# Sketches, one per unit of work: local working notes, never committed
+# (Brian, 2026-12-10). Backed up with design/ by design/backup.sh.
+/sketches/
+
 # Local data
 data/
 traces/

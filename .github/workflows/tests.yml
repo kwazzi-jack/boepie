@@ -91,7 +91,7 @@ jobs:
         run: uv run --no-sync --python ${{ matrix.python }} mypy src
 
       - name: ascii only
-        run: sh scripts/check_ascii.sh src tests scripts sketches README.md pyproject.toml .pre-commit-config.yaml .github
+        run: sh scripts/check_ascii.sh src tests scripts README.md pyproject.toml .pre-commit-config.yaml .github
 
       - name: no silenced type errors
         run: git ls-files -z '*.py' | xargs -0 sh scripts/check_no_type_ignore.sh
