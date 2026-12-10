@@ -1,16 +1,21 @@
 """Tests for the MeasurementSet MCP tools: get_ms_summary, get_ms_info, get_ms_fields.
 
-``data/meerkat.ms`` is a real (simulated) MeerKAT MeasurementSet checked into
-the repo, so most tests load it directly through MSInfo.from_path rather than
-synthesising a fixture. A couple of tests monkeypatch MSInfo.from_path where
-the point is exercising the error path, not real casacore I/O.
+The tests build their own MeasurementSet: 64 MeerKAT-like antennas, one
+field, one spectral window, every cross-correlation for three integrations.
+A real one cannot ship with the repository (the simulated MeerKAT set on
+Brian's machine is 95 MB and gitignored), and CI has no other. A couple of
+tests monkeypatch MSInfo.from_path where the point is the error path, not
+casacore I/O.
 """
 
 from __future__ import annotations
 
+from collections.abc import Iterator
 from pathlib import Path
 
+import numpy as np
 import pytest
+from casacore.tables import default_ms, makearrcoldesc, maketabdesc, table
 from fastmcp import Client
 from fastmcp.client.transports import FastMCPTransport
 
@@ -26,7 +31,119 @@ from boepie.pipeline.measurement_set import (
 )
 from boepie.pipeline.ms import MSInfo
 
-_MS_PATH = "data/meerkat.ms"
+# Relative on purpose: two tests check the title echoes the path as given.
+_MS_PATH = "synthetic.ms"
+_TELESCOPE = "MeerKAT"
+_ANTENNAS = 64
+_CHANNELS = 4
+_CORRELATIONS = 2
+_INTEGRATIONS = 3
+_INTEGRATION_SECONDS = 8.0
+_START_SECONDS = 5.0e9
+# Roughly the MeerKAT array centre in ITRF, metres.
+_ARRAY_CENTRE = np.array([5109224.0, 2006790.0, -3239100.0])
+
+
+def _open_subtable(path: Path, name: str) -> table:
+    return table(f"{path}::{name}", readonly=False, ack=False)
+
+
+def _write_measurement_set(path: Path) -> None:
+    """Write a small MeerKAT-like MS: every cross-correlation, unflagged, DATA all ones."""
+    description = maketabdesc(
+        [makearrcoldesc("DATA", 0j, ndim=2, shape=[_CHANNELS, _CORRELATIONS], valuetype="complex")]
+    )
+    measurement_set = default_ms(str(path), description)
+    try:
+        positions = _ARRAY_CENTRE + np.random.default_rng(1).uniform(-4000, 4000, (_ANTENNAS, 3))
+        names = [f"m{index:03d}" for index in range(_ANTENNAS)]
+        antenna = _open_subtable(path, "ANTENNA")
+        antenna.addrows(_ANTENNAS)
+        antenna.putcol("NAME", names)
+        antenna.putcol("STATION", names)
+        antenna.putcol("POSITION", positions)
+        antenna.putcol("DISH_DIAMETER", np.full(_ANTENNAS, 13.5))
+        antenna.putcol("TYPE", ["GROUND-BASED"] * _ANTENNAS)
+        antenna.putcol("MOUNT", ["ALT-AZ"] * _ANTENNAS)
+        antenna.close()
+
+        end_seconds = _START_SECONDS + _INTEGRATION_SECONDS * _INTEGRATIONS
+        observation = _open_subtable(path, "OBSERVATION")
+        observation.addrows(1)
+        observation.putcol("TELESCOPE_NAME", [_TELESCOPE])
+        observation.putcol("TIME_RANGE", np.array([[_START_SECONDS, end_seconds]]))
+        observation.putcol("OBSERVER", ["synthetic"])
+        observation.putcol("PROJECT", ["boepie-tests"])
+        observation.close()
+
+        direction = np.array([[[0.5, -0.6]]])
+        field = _open_subtable(path, "FIELD")
+        field.addrows(1)
+        field.putcol("NAME", ["target"])
+        for column in ("PHASE_DIR", "DELAY_DIR", "REFERENCE_DIR"):
+            field.putcol(column, direction)
+        field.close()
+
+        width_hz = 2.0e8
+        frequencies_hz = 1.284e9 + width_hz * np.arange(_CHANNELS)
+        window = _open_subtable(path, "SPECTRAL_WINDOW")
+        window.addrows(1)
+        window.putcol("NAME", ["spw0"])
+        window.putcol("NUM_CHAN", np.array([_CHANNELS]))
+        window.putcol("CHAN_FREQ", frequencies_hz[None])
+        for column in ("CHAN_WIDTH", "EFFECTIVE_BW", "RESOLUTION"):
+            window.putcol(column, np.full((1, _CHANNELS), width_hz))
+        window.putcol("REF_FREQUENCY", frequencies_hz[:1])
+        window.putcol("TOTAL_BANDWIDTH", np.array([width_hz * _CHANNELS]))
+        window.close()
+
+        polarization = _open_subtable(path, "POLARIZATION")
+        polarization.addrows(1)
+        polarization.putcol("NUM_CORR", np.array([_CORRELATIONS]))
+        polarization.putcol("CORR_TYPE", np.array([[9, 12]]))  # XX, YY
+        polarization.putcol("CORR_PRODUCT", np.array([[[0, 0], [1, 1]]]))
+        polarization.close()
+
+        data_description = _open_subtable(path, "DATA_DESCRIPTION")
+        data_description.addrows(1)
+        data_description.putcol("SPECTRAL_WINDOW_ID", np.array([0]))
+        data_description.putcol("POLARIZATION_ID", np.array([0]))
+        data_description.close()
+
+        pairs = [
+            (first, second) for first in range(_ANTENNAS) for second in range(first + 1, _ANTENNAS)
+        ]
+        rows = len(pairs) * _INTEGRATIONS
+        measurement_set.addrows(rows)
+        antenna1 = np.tile([pair[0] for pair in pairs], _INTEGRATIONS)
+        antenna2 = np.tile([pair[1] for pair in pairs], _INTEGRATIONS)
+        times = np.repeat(
+            _START_SECONDS + _INTEGRATION_SECONDS * np.arange(_INTEGRATIONS), len(pairs)
+        )
+        measurement_set.putcol("ANTENNA1", antenna1)
+        measurement_set.putcol("ANTENNA2", antenna2)
+        measurement_set.putcol("TIME", times)
+        measurement_set.putcol("TIME_CENTROID", times)
+        measurement_set.putcol("INTERVAL", np.full(rows, _INTEGRATION_SECONDS))
+        measurement_set.putcol("EXPOSURE", np.full(rows, _INTEGRATION_SECONDS))
+        measurement_set.putcol("UVW", positions[antenna1] - positions[antenna2])
+        measurement_set.putcol("SCAN_NUMBER", np.ones(rows, dtype=np.int32))
+        measurement_set.putcol("FLAG", np.zeros((rows, _CHANNELS, _CORRELATIONS), dtype=bool))
+        measurement_set.putcol("DATA", np.ones((rows, _CHANNELS, _CORRELATIONS), dtype=complex))
+    finally:
+        measurement_set.close()
+
+
+@pytest.fixture(scope="module", autouse=True)
+def _in_a_directory_holding_the_measurement_set(
+    tmp_path_factory: pytest.TempPathFactory,
+) -> Iterator[None]:
+    """Build the MS once per module and run every test beside it, so _MS_PATH resolves."""
+    directory = tmp_path_factory.mktemp("measurement_set")
+    _write_measurement_set(directory / _MS_PATH)
+    with pytest.MonkeyPatch.context() as patch:
+        patch.chdir(directory)
+        yield
 
 
 def _text(result: object) -> str:
@@ -39,8 +156,7 @@ def _text(result: object) -> str:
 
 @pytest.fixture(scope="module")
 def ms_info() -> MSInfo:
-    """Loaded MSInfo for the real MeerKAT fixture, shared across tests."""
-    assert Path(_MS_PATH).is_dir(), f"expected MS fixture at {_MS_PATH}"
+    """Loaded MSInfo for the synthetic MeasurementSet, shared across tests."""
     return MSInfo.from_path(_MS_PATH)
 
 
@@ -189,7 +305,7 @@ def test_get_ms_summary_has_no_markdown_beyond_leading_hash(ms_info: MSInfo):
 def test_get_ms_summary_is_key_value_not_json(ms_info: MSInfo):
     report = get_ms_summary(_MS_PATH)
     assert "{" not in report.splitlines()[0]
-    assert "telescope: meerkat" in report
+    assert f"telescope: {_TELESCOPE}" in report
 
 
 def test_get_ms_info_title_line_echoes_given_path(ms_info: MSInfo):
@@ -227,8 +343,8 @@ def test_get_ms_fields_returns_requested_values(ms_info: MSInfo):
     )
     lines = [line for line in result.splitlines() if line and not line.startswith("#")]
     assert lines[0] == "ms,field,value"
-    assert f"{_MS_PATH},telescope,meerkat" in lines
-    assert f"{_MS_PATH},number_of_antennas,64" in lines
+    assert f"{_MS_PATH},telescope,{_TELESCOPE}" in lines
+    assert f"{_MS_PATH},number_of_antennas,{_ANTENNAS}" in lines
 
 
 def test_get_ms_fields_wildcard_pattern_matches_multiple_fields(ms_info: MSInfo):
@@ -341,4 +457,4 @@ async def test_get_ms_fields_reachable_through_mcp_client(
         {"input": {"ms_paths": [_MS_PATH], "fields": ["telescope"]}},
     )
     text = _text(result)
-    assert f"{_MS_PATH},telescope,meerkat" in text
+    assert f"{_MS_PATH},telescope,{_TELESCOPE}" in text
