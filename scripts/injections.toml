@@ -507,3 +507,76 @@ file = "pyproject.toml"
 old = 'requires = ["uv_build>=0.13.5,<0.14.0"]'
 new = 'requires = ["uv_build>=0.12.16,<0.13.0"]'
 tests = ["tests/test_dependencies.py::test_the_build_backend_admits_the_uv_that_builds_it"]
+
+# --- availability and refusals (unit step2a) --------------------------------
+
+[[injection]]
+label = "availability is read from metadata, so a hidden package counts as present"
+file = "src/boepie/availability.py"
+old = 'if importlib.util.find_spec(package.import_name) is None'
+new = 'if False'
+tests = ["tests/test_availability.py::test_an_unavailable_tool_says_so_where_the_agent_first_reads_it"]
+
+[[injection]]
+label = "only the first missing package is named"
+file = "src/boepie/refusals.py"
+old = 'names = " and ".join(package.distribution for package in missing)'
+new = 'names = missing[0].distribution'
+tests = ["tests/test_availability.py::test_every_missing_package_of_a_group_is_named"]
+
+[[injection]]
+label = "the refusal leaves out the environment"
+file = "src/boepie/refusals.py"
+old = '''f"runs in ({environment}), so {tool} cannot answer. Install into that "'''
+new = '''f"runs in, so {tool} cannot answer. Install into that "'''
+tests = ["tests/test_availability.py::test_without_casacore_a_measurement_set_tool_refuses_and_says_how_to_fix_it"]
+
+[[injection]]
+label = "the refusal leaves out the install command"
+file = "src/boepie/refusals.py"
+old = '''f"environment with `{group.install_command}`, then restart the MCP server."'''
+new = '''f"environment, then restart the MCP server."'''
+tests = ["tests/test_availability.py::test_without_stimela_a_stimela_tool_refuses_and_says_how_to_fix_it"]
+
+[[injection]]
+label = "the refusal leaves out the other tools disabled with it"
+file = "src/boepie/refusals.py"
+old = '''    return f" Unavailable for the same reason: {', '.join(others)}."'''
+new = '''    return ""'''
+tests = ["tests/test_availability.py::test_without_casacore_a_measurement_set_tool_refuses_and_says_how_to_fix_it"]
+
+[[injection]]
+label = "a refused tool is left out of the tool list"
+file = "src/boepie/server.py"
+old = """            server.add_tool(
+                _unavailable(
+                    PackageMissing("""
+new = """            continue
+            server.add_tool(
+                _unavailable(
+                    PackageMissing("""
+tests = ["tests/test_availability.py::test_the_server_lists_every_tool_whatever_is_missing"]
+
+[[injection]]
+label = "an import error is raised rather than refused"
+file = "src/boepie/server.py"
+old = """        except ImportError as error:
+            return ImportFailed("""
+new = """        except ImportError as error:
+            raise
+            return ImportFailed("""
+tests = ["tests/test_availability.py::test_a_package_that_is_present_but_fails_to_import_is_refused_with_its_error"]
+
+[[injection]]
+label = "one missing package refuses every group"
+file = "src/boepie/server.py"
+old = "    missing = missing_packages(group)\n"
+new = "    missing = missing_packages(group) or tuple(p for g in TOOL_GROUPS for p in missing_packages(g))\n"
+tests = ["tests/stack/test_availability_with_stack.py::test_without_casacore_the_stimela_tools_still_answer"]
+
+[[injection]]
+label = "the server imports the pipeline at its top again"
+file = "src/boepie/server.py"
+old = "from boepie.availability import TOOL_GROUPS, ToolGroup, missing_packages\n"
+new = "from boepie.availability import TOOL_GROUPS, ToolGroup, missing_packages\nimport boepie.pipeline.measurement_set\n"
+tests = ["tests/test_availability.py::test_the_server_builds_in_a_fresh_interpreter_without_a_package"]
