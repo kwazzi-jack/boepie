@@ -79,6 +79,7 @@ import scabha.configuratt.cache
 import stimela
 import stimela.stimelogging
 import yaml
+from omegaconf import DictConfig
 from stimela import config as stimela_config
 from stimela.commands.run import load_recipe_files, resolve_recipe_files
 from stimela.kitchen.cab import Cab
@@ -339,9 +340,9 @@ def _load_base_config(sources: tuple[str, ...]) -> _BaseConfig:
     )
 
 
-def _fresh_stimela_config() -> Any:
+def _fresh_stimela_config() -> DictConfig:
     """stimela's base config - opts, images, lib, cabs - with no sources."""
-    config = stimela_config.load_config(extra_configs=[])
+    config: DictConfig | None = stimela_config.load_config(extra_configs=[])
     if config is None:
         raise StimelaConfigError(
             "stimela could not load its base configuration. "
@@ -412,7 +413,7 @@ def _load_sources_separately(
 def _resolve_source(spec: str) -> list[str]:
     """One source spec to the YAML paths it names, or `StimelaConfigError`."""
     try:
-        resolved = resolve_recipe_files(spec, log=stimela.logger())
+        resolved: list[str] | None = resolve_recipe_files(spec, log=stimela.logger())
     except FileNotFoundError as error:
         raise StimelaConfigError(f"{spec}: {error}") from error
     if resolved is None:
@@ -463,9 +464,7 @@ def _load_sources(sources: list[str]) -> tuple[list[str], list[str]]:
     try:
         return _load_paths(paths), paths
     except StimelaConfigError as error:
-        raise StimelaConfigError(
-            f"failed to load {', '.join(sources)}: {error}"
-        ) from error
+        raise StimelaConfigError(f"failed to load {', '.join(sources)}: {error}") from error
 
 
 @dataclass(frozen=True)
@@ -550,8 +549,7 @@ class LoadedConfig:
             cab.finalize(config=self.config)
         except Exception as error:
             raise StimelaConfigError(
-                f"cab '{name}' has a definition stimela rejects: "
-                f"{_first_line(error)}"
+                f"cab '{name}' has a definition stimela rejects: {_first_line(error)}"
             ) from error
         return cab
 
@@ -570,8 +568,7 @@ class LoadedConfig:
             recipe.finalize(fqname=name)
         except Exception as error:
             raise StimelaConfigError(
-                f"recipe '{name}' has a definition stimela rejects: "
-                f"{_first_line(error)}"
+                f"recipe '{name}' has a definition stimela rejects: {_first_line(error)}"
             ) from error
         return recipe
 

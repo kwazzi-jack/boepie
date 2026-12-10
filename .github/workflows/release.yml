@@ -1,0 +1,94 @@
+# Publish to PyPI when a GitHub Release is published. Copied from kennis's
+# release.yml (Brian, 2026-12-10: the same CI/CD as kennis); the history
+# below is kennis's, and is why each guard is there.
+#
+# Trusted Publishing: PyPI holds no password and the repository holds no
+# token. GitHub mints a short-lived OIDC token for the publish job, and PyPI
+# accepts it only from this repository, this file name and the `pypi`
+# environment, which is what the publisher on pypi.org was registered with.
+# Renaming this file or the environment breaks the upload until the
+# registration is changed to match; `tests/test_release.py` holds both.
+#
+# Rehearse first with `rehearse.yml`, which uploads the same build to
+# TestPyPI under a development version.
+
+name: release
+
+on:
+  release:
+    types: [published]
+
+permissions:
+  contents: read
+
+jobs:
+  # Nothing is built unless `tests.yml` passed on the tagged commit. kennis's
+  # v0.12.5 and v0.12.6 were uploaded from commits whose tests had failed.
+  # This reads the result of a run that exists rather than running the suite
+  # again.
+  tested:
+    runs-on: ubuntu-latest
+    permissions:
+      actions: read
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - name: The tagged commit passed its tests
+        run: |
+          conclusions="$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/tests.yml/runs?head_sha=$GITHUB_SHA&status=completed" --jq '.workflow_runs[].conclusion')"
+          if ! printf '%s\n' "$conclusions" | grep -qx success; then
+            found="$(printf '%s' "$conclusions" | tr '\n' ' ')"
+            echo "no successful tests.yml run for $GITHUB_REF_NAME ($GITHUB_SHA); found: ${found:-none}" >&2
+            echo "wait for its run to pass, or start one: gh workflow run tests.yml --ref $GITHUB_REF_NAME" >&2
+            echo "then run this again: gh run rerun $GITHUB_RUN_ID" >&2
+            exit 1
+          fi
+
+  build:
+    needs: tested
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      # A full version, not `@v10`: astral-sh/setup-uv publishes no moving
+      # major tag, so `@v10` resolves to nothing and the job fails at setup.
+      - uses: astral-sh/setup-uv@v10.2.0
+
+      # A tag on a commit whose pyproject.toml says another version would
+      # upload a release the tag does not name - the shape of kennis #175.
+      - name: The tag is the project's version
+        run: |
+          project="$(uv version --short)"
+          tag="${GITHUB_REF_NAME#v}"
+          if [ "$project" != "$tag" ]; then
+            echo "tag $GITHUB_REF_NAME names $tag, pyproject.toml says $project" >&2
+            exit 1
+          fi
+
+      - run: uv build
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: dist
+          path: dist/
+          if-no-files-found: error
+
+  # Separate from the build so that only this job, which runs no project
+  # code, can mint the upload token.
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: pypi
+      url: https://pypi.org/project/boepie/
+    permissions:
+      id-token: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: dist
+          path: dist/
+
+      - uses: astral-sh/setup-uv@v10.2.0
+
+      - run: uv publish --trusted-publishing always

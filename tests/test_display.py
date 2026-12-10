@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import ast
 import re
+from collections.abc import Callable
 from pathlib import Path
 
 import pytest
@@ -29,7 +30,7 @@ def _default_verbosity() -> None:
     display.set_verbosity(quiet=False, progress=True)
 
 
-def _rendered(function, *args, **kwargs) -> str:
+def _rendered(function: Callable[..., None], *args: object, **kwargs: object) -> str:
     """What `function` prints, with styling stripped."""
     console = Console(record=True, width=200, force_terminal=False)
     original = display.console
@@ -89,9 +90,7 @@ def test_an_elapsed_time_is_appended_not_interpolated() -> None:
         (3661.0, "61m01s"),
     ],
 )
-def test_elapsed_reads_at_the_precision_a_reader_can_act_on(
-    seconds: float, expected: str
-) -> None:
+def test_elapsed_reads_at_the_precision_a_reader_can_act_on(seconds: float, expected: str) -> None:
     """Milliseconds below a second, as uv prints them: `in 0.0s` on 40ms of
     work is a rounding artefact that tells the reader nothing."""
     assert display._format_elapsed(seconds) == expected
@@ -118,9 +117,7 @@ def test_a_long_detail_list_is_capped_with_a_count_of_the_rest() -> None:
 
 
 def test_verbose_lifts_the_cap() -> None:
-    rendered = _rendered(
-        display.details, "+", [f"paper{n}" for n in range(14)], limit=None
-    )
+    rendered = _rendered(display.details, "+", [f"paper{n}" for n in range(14)], limit=None)
 
     assert rendered.count("+ ") == 14
     assert "more" not in rendered
@@ -130,7 +127,7 @@ def test_verbose_lifts_the_cap() -> None:
     ("function", "label"),
     [(display.note, "warning"), (display.failure, "error")],
 )
-def test_a_problem_starts_at_column_zero(function, label: str) -> None:
+def test_a_problem_starts_at_column_zero(function: Callable[..., None], label: str) -> None:
     """Deliberately outside the verb column: something went wrong, and it has
     to break the left edge rather than scan as one more step that went fine."""
     line = _rendered(function, "something happened").rstrip("\n")
@@ -207,10 +204,8 @@ def test_a_diagnostic_goes_to_stdout_by_default() -> None:
     assert "warning: something" in _rendered(display.note, "something")
 
 
-@pytest.mark.parametrize(
-    "function", [display.note, display.hint, display.next_step]
-)
-def test_a_diagnostic_can_be_put_on_stderr_instead(function) -> None:
+@pytest.mark.parametrize("function", [display.note, display.hint, display.next_step])
+def test_a_diagnostic_can_be_put_on_stderr_instead(function: Callable[..., None]) -> None:
     """For a command whose stdout is a payload rather than a report:
     `config show` emits valid TOML, and a warning printed into it would land
     in whatever file the output was redirected to."""
@@ -324,10 +319,7 @@ def test_no_message_in_src_wraps_a_command_in_quotes() -> None:
         # A JoinedStr's own parts are walked too; they are covered by the
         # reconstruction above and would otherwise be checked in halves.
         inside_fstring = {
-            id(part)
-            for node in nodes
-            if isinstance(node, ast.JoinedStr)
-            for part in node.values
+            id(part) for node in nodes if isinstance(node, ast.JoinedStr) for part in node.values
         }
         for node in nodes:
             if id(node) in inside_fstring:
@@ -349,7 +341,7 @@ def test_no_message_in_src_wraps_a_command_in_quotes() -> None:
 # ---------------------------------------------------------------------------
 
 
-def _styled(function, *args) -> list[tuple[str, str]]:
+def _styled(function: Callable[..., None], *args: object) -> list[tuple[str, str]]:
     """(fragment, style) for everything `function` styles."""
     console = Console(record=True, width=200, force_terminal=False)
     original = display.console
@@ -413,9 +405,7 @@ def test_every_operation_style_is_one_of_the_three() -> None:
     """
     import ast
 
-    tree = ast.parse(
-        (Path(display.__file__).parent / "cli.py").read_text(encoding="utf-8")
-    )
+    tree = ast.parse((Path(display.__file__).parent / "cli.py").read_text(encoding="utf-8"))
     styles: set[str] = set()
     for node in ast.walk(tree):
         if not (

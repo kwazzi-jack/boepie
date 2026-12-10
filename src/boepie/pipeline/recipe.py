@@ -32,7 +32,7 @@ from __future__ import annotations
 import fnmatch
 import tempfile
 from pathlib import Path
-from typing import Any, Literal
+from typing import Literal
 
 from pydantic import BaseModel, Field, model_validator
 
@@ -45,12 +45,12 @@ from boepie.pipeline.runner import (
     stimela_run,
 )
 from boepie.pipeline.stimela_config import (
+    LoadedConfig,
     StimelaConfigError,
     describe_sources,
     loaded_config,
     skipped_sources_note,
 )
-
 
 _SUCCESS_TAIL_LINES = 20
 _ERROR_TAIL_LINES = 40
@@ -177,13 +177,9 @@ def list_recipes(input: ListRecipesInput) -> str:
 
 
 class GetRecipeDocsInput(BaseModel):
-    recipe_name: str = Field(
-        description="Recipe name as list_recipes reports it, e.g. 'selfcal'."
-    )
+    recipe_name: str = Field(description="Recipe name as list_recipes reports it, e.g. 'selfcal'.")
     source: str = Field(default="", description=_SOURCE_HELP)
-    detail: DetailLevel = Field(
-        default=DEFAULT_DETAIL, description=_RECIPE_DETAIL_HELP
-    )
+    detail: DetailLevel = Field(default=DEFAULT_DETAIL, description=_RECIPE_DETAIL_HELP)
     raw: bool = Field(
         default=False,
         description=(
@@ -221,9 +217,7 @@ def get_recipe_docs(input: GetRecipeDocsInput) -> str:
         return _raw_recipe(config, input.recipe_name)
 
     try:
-        schema = load_recipe_schema(
-            input.recipe_name, detail=input.detail, config=config
-        )
+        schema = load_recipe_schema(input.recipe_name, detail=input.detail, config=config)
     except (ValueError, StimelaConfigError) as error:
         return f"Error: {error}"
 
@@ -253,7 +247,7 @@ def _origin_label(path: Path | None) -> str:
     return ".".join(reversed(package_parts))
 
 
-def _raw_recipe(config: Any, recipe_name: str) -> str:
+def _raw_recipe(config: LoadedConfig, recipe_name: str) -> str:
     """The YAML file a recipe was written in, with its path as a header.
 
     stimela keeps no provenance for recipes, so the file is found by looking
@@ -278,7 +272,7 @@ def _raw_recipe(config: Any, recipe_name: str) -> str:
     return f"# {path}\n{body}"
 
 
-def _format_steps(config: Any, recipe_name: str) -> str:
+def _format_steps(config: LoadedConfig, recipe_name: str) -> str:
     """The recipe's steps in declaration order, each with what it runs.
 
     Read off the config node rather than the finalized `Recipe`, because
@@ -308,14 +302,17 @@ class ValidateRecipeInput(BaseModel):
     )
     yaml_content: str = Field(
         default="",
-        description="Inline YAML content, written to a temp file before validation. Use only for tiny recipes.",
+        description=(
+            "Inline YAML content, written to a temp file before validation."
+            " Use only for tiny recipes."
+        ),
     )
     recipe_name: str = Field(
         default="", description="Recipe name to select, if the file defines more than one."
     )
 
     @model_validator(mode="after")
-    def _exactly_one_source(self) -> "ValidateRecipeInput":
+    def _exactly_one_source(self) -> ValidateRecipeInput:
         if bool(self.recipe_path) == bool(self.yaml_content):
             raise ValueError("Provide exactly one of 'recipe_path' or 'yaml_content'.")
         return self
@@ -347,25 +344,29 @@ def validate_recipe(input: ValidateRecipeInput) -> str:
         log_paths = find_recipe_logs(log_dir)
 
         if result.ok:
-            return "\n".join([
-                "SCHEMA-OK",
+            return "\n".join(
+                [
+                    "SCHEMA-OK",
+                    f"recipe: {given_path}",
+                    _SCHEMA_OK_CHECKED,
+                    _SCHEMA_OK_NOT_CHECKED,
+                    "",
+                    _format_log_paths(log_paths),
+                    "",
+                    f"Output tail:\n{_tail(result.stdout, _SUCCESS_TAIL_LINES)}",
+                ]
+            )
+        error_body = result.stderr or result.stdout
+        return "\n".join(
+            [
+                f"FAILED (exit code {result.returncode})",
                 f"recipe: {given_path}",
-                _SCHEMA_OK_CHECKED,
-                _SCHEMA_OK_NOT_CHECKED,
+                "",
+                f"Error tail:\n{_tail(error_body, _ERROR_TAIL_LINES)}",
                 "",
                 _format_log_paths(log_paths),
-                "",
-                f"Output tail:\n{_tail(result.stdout, _SUCCESS_TAIL_LINES)}",
-            ])
-        error_body = result.stderr or result.stdout
-        return "\n".join([
-            f"FAILED (exit code {result.returncode})",
-            f"recipe: {given_path}",
-            "",
-            f"Error tail:\n{_tail(error_body, _ERROR_TAIL_LINES)}",
-            "",
-            _format_log_paths(log_paths),
-        ])
+            ]
+        )
 
     # yaml_content mode: use a temp dir so the log files stimela emits land
     # beside the temporary recipe instead of polluting the caller's working
@@ -382,21 +383,25 @@ def validate_recipe(input: ValidateRecipeInput) -> str:
         )
         recipe_lines = [f"recipe: {input.recipe_name}"] if input.recipe_name else []
         if result.ok:
-            return "\n".join([
-                "SCHEMA-OK",
-                *recipe_lines,
-                _SCHEMA_OK_CHECKED,
-                _SCHEMA_OK_NOT_CHECKED,
-                "",
-                _clean(result.stdout),
-            ])
+            return "\n".join(
+                [
+                    "SCHEMA-OK",
+                    *recipe_lines,
+                    _SCHEMA_OK_CHECKED,
+                    _SCHEMA_OK_NOT_CHECKED,
+                    "",
+                    _clean(result.stdout),
+                ]
+            )
         error_body = result.stderr or result.stdout
-        return "\n".join([
-            f"FAILED (exit code {result.returncode})",
-            *recipe_lines,
-            "",
-            _clean(error_body),
-        ])
+        return "\n".join(
+            [
+                f"FAILED (exit code {result.returncode})",
+                *recipe_lines,
+                "",
+                _clean(error_body),
+            ]
+        )
 
 
 class RunRecipeInput(BaseModel):
@@ -439,22 +444,26 @@ def run_recipe(input: RunRecipeInput) -> str:
     log_paths = find_recipe_logs(log_dir)
 
     if result.ok:
-        return "\n".join([
-            "OK",
+        return "\n".join(
+            [
+                "OK",
+                f"recipe: {given_path}",
+                f"backend: {input.backend}",
+                "",
+                _format_log_paths(log_paths),
+                "",
+                f"Output tail:\n{_tail(result.stdout, _SUCCESS_TAIL_LINES)}",
+            ]
+        )
+    error_body = result.stderr or result.stdout
+    return "\n".join(
+        [
+            f"FAILED (exit code {result.returncode})",
             f"recipe: {given_path}",
             f"backend: {input.backend}",
             "",
-            _format_log_paths(log_paths),
+            f"Error tail:\n{_tail(error_body, _ERROR_TAIL_LINES)}",
             "",
-            f"Output tail:\n{_tail(result.stdout, _SUCCESS_TAIL_LINES)}",
-        ])
-    error_body = result.stderr or result.stdout
-    return "\n".join([
-        f"FAILED (exit code {result.returncode})",
-        f"recipe: {given_path}",
-        f"backend: {input.backend}",
-        "",
-        f"Error tail:\n{_tail(error_body, _ERROR_TAIL_LINES)}",
-        "",
-        _format_log_paths(log_paths),
-    ])
+            _format_log_paths(log_paths),
+        ]
+    )

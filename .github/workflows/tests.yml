@@ -1,0 +1,114 @@
+# The static gate and the tests, on every push and pull request.
+#
+# The same checks a commit runs locally through pre-commit - ruff check, ruff
+# format, mypy, ASCII, no silenced type errors - plus the tests, which
+# pre-commit does not run because a suite that takes most of a minute does
+# not belong on every commit.
+
+name: tests
+
+on:
+  push:
+    # `v0.2` while the rebuild lives on its own branch; drop it at the merge.
+    branches: [main, v0.2]
+  pull_request:
+  workflow_dispatch:
+
+# A superseded run on the same ref is cancelled: nothing is half-finished by
+# stopping a test run.
+concurrency:
+  group: tests-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    name: ${{ matrix.os }} ${{ matrix.python }}${{ matrix.stack && ' with the stack' || ' without the stack' }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      # Every job runs even when one fails, so a 3.14-only or no-stack-only
+      # break shows as exactly that.
+      fail-fast: false
+      matrix:
+        include:
+          # Every Python `requires-python` admits, with the stack (kennis
+          # concern #364: a version nothing runs is a version nobody knows
+          # works). Linux only, and no 3.15: the stack has no macOS or
+          # Windows wheels and no cp315 one, so boepie passing there would
+          # say nothing about a workspace (concerns #31, #32; Brian,
+          # 2026-12-10, keeping #31).
+          - os: ubuntu-latest
+            python: "3.12"
+            stack: true
+          - os: ubuntu-latest
+            python: "3.13"
+            stack: true
+          - os: ubuntu-latest
+            python: "3.14"
+            stack: true
+          # As kennis: `ubuntu-latest` moves to Ubuntu 26 from 2026-10-19,
+          # so 24.04, the release most people run, is named as well, on the
+          # floor, which is also the Python it ships.
+          - os: ubuntu-24.04
+            python: "3.12"
+            stack: true
+          # What a global install runs: no stimela, no casacore.
+          - os: ubuntu-latest
+            python: "3.12"
+            stack: false
+    steps:
+      - uses: actions/checkout@v7
+
+      # A full version: astral-sh/setup-uv publishes no moving major tag.
+      - uses: astral-sh/setup-uv@v10.2.0
+        with:
+          enable-cache: true
+          cache-dependency-glob: uv.lock
+
+      - run: uv python install ${{ matrix.python }}
+
+      # `--frozen` so the lockfile is used as committed: a resolution that
+      # drifts in CI tests an environment nobody has.
+      - name: sync with the stack
+        if: matrix.stack
+        run: uv sync --frozen --python ${{ matrix.python }}
+
+      - name: sync without the stack
+        if: ${{ !matrix.stack }}
+        run: uv sync --frozen --no-group stack --python ${{ matrix.python }}
+
+      # `--python` on each run as well as on the sync: without it `uv run`
+      # reads `.python-version` and warns on the 3.14 job.
+      - name: ruff check
+        run: uv run --no-sync --python ${{ matrix.python }} ruff check src tests scripts
+
+      - name: ruff format
+        run: uv run --no-sync --python ${{ matrix.python }} ruff format --check src tests scripts
+
+      # Only with the stack: `pipeline/` imports numpy and omegaconf, which
+      # ship their own types, so without them mypy cannot find the modules.
+      - name: mypy
+        if: matrix.stack
+        run: uv run --no-sync --python ${{ matrix.python }} mypy src
+
+      - name: ascii only
+        run: sh scripts/check_ascii.sh src tests scripts README.md pyproject.toml .pre-commit-config.yaml .github
+
+      - name: no silenced type errors
+        run: git ls-files -z '*.py' | xargs -0 sh scripts/check_no_type_ignore.sh
+
+      - name: tests
+        if: matrix.stack
+        run: uv run --no-sync --python ${{ matrix.python }} pytest
+
+      # tests/stack/ imports the stack at module level, which fails at
+      # collection without it. A module outside that directory that needs
+      # the stack fails here loudly, so the split cannot drift.
+      - name: tests without the stack
+        if: ${{ !matrix.stack }}
+        run: uv run --no-sync --python ${{ matrix.python }} pytest --ignore=tests/stack
+
+      - name: the global commands
+        if: ${{ !matrix.stack }}
+        run: |
+          uv run --no-sync --python ${{ matrix.python }} boepie --help
+          uv run --no-sync --python ${{ matrix.python }} boepie register --help

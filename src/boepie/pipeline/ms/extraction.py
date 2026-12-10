@@ -11,14 +11,14 @@ to depend on astropy.
 
 from __future__ import annotations
 
+import contextlib
 import os
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
 import numpy as np
-from casacore.tables import table
-
+from casacore.tables import table, taql
 
 # MJD epoch: 1858-11-17 00:00:00 UTC. MeasurementSets store times as
 # "seconds since the MJD epoch", so converting is a flat offset and does not
@@ -44,9 +44,18 @@ def get_directory_size_mb(path: Path) -> float:
 
 # CASA polarization codes from Stokes.h
 _POL_MAP = {
-    1: "I", 2: "Q", 3: "U", 4: "V",
-    5: "RR", 6: "RL", 7: "LR", 8: "LL",
-    9: "XX", 10: "XY", 11: "YX", 12: "YY",
+    1: "I",
+    2: "Q",
+    3: "U",
+    4: "V",
+    5: "RR",
+    6: "RL",
+    7: "LR",
+    8: "LL",
+    9: "XX",
+    10: "XY",
+    11: "YX",
+    12: "YY",
 }
 
 
@@ -55,7 +64,7 @@ def pol_type_to_string(pol_type: int) -> str:
     return _POL_MAP.get(pol_type, f"POL_{pol_type}")
 
 
-def _get_data_column_info(tb: Any, n_rows: int) -> list[dict[str, Any]]:
+def _get_data_column_info(tb: table, n_rows: int) -> list[dict[str, Any]]:
     """Inspect all main-table columns and return info for those that are complex visibility arrays.
 
     For each qualifying column, records:
@@ -82,10 +91,8 @@ def _get_data_column_info(tb: Any, n_rows: int) -> list[dict[str, Any]]:
             if "shape" in descriptor:
                 shape = list(descriptor["shape"])
             elif n_rows > 0:
-                try:
+                with contextlib.suppress(Exception):
                     shape = list(tb.getcell(colname, 0).shape)
-                except Exception:
-                    pass
 
             is_nonzero = False
             if sample_rows > 0:
@@ -95,12 +102,14 @@ def _get_data_column_info(tb: Any, n_rows: int) -> list[dict[str, Any]]:
                 except Exception:
                     pass
 
-            result.append({
-                "name": colname,
-                "dtype": value_type,
-                "shape": shape,
-                "is_nonzero": is_nonzero,
-            })
+            result.append(
+                {
+                    "name": colname,
+                    "dtype": value_type,
+                    "shape": shape,
+                    "is_nonzero": is_nonzero,
+                }
+            )
         except Exception:
             pass
 
@@ -128,7 +137,9 @@ def extract_ms_metadata(ms_path: Path) -> dict[str, Any]:
 
         col_info = _get_data_column_info(tb, metadata["number_of_rows"])
         metadata["available_data_columns"] = [entry["name"] for entry in col_info]
-        metadata["nonzero_data_columns"] = [entry["name"] for entry in col_info if entry["is_nonzero"]]
+        metadata["nonzero_data_columns"] = [
+            entry["name"] for entry in col_info if entry["is_nonzero"]
+        ]
         metadata["data_column_info"] = col_info
 
         metadata.update(read_observation_table(ms_path))
@@ -140,7 +151,7 @@ def extract_ms_metadata(ms_path: Path) -> dict[str, Any]:
         if metadata["number_of_rows"] > 0:
             metadata.update(extract_time_info(tb))
             metadata.update(extract_uv_info(tb))
-            metadata.update(extract_flag_info(tb, metadata["number_of_rows"]))
+            metadata.update(extract_flag_info(tb))
             metadata.update(extract_scan_info(tb))
 
         n_ant = metadata.get("number_of_antennas", 0)
@@ -153,10 +164,9 @@ def extract_ms_metadata(ms_path: Path) -> dict[str, Any]:
     metadata["last_modified"] = datetime.fromtimestamp(stat.st_mtime, tz=UTC)
     metadata["creation_date"] = datetime.fromtimestamp(stat.st_ctime, tz=UTC)
 
-    try:
+    # The HISTORY subtable is optional.
+    with contextlib.suppress(Exception):
         metadata.update(read_history_table(ms_path))
-    except Exception:
-        pass  # HISTORY subtable is optional
 
     return metadata
 
@@ -179,7 +189,9 @@ def read_observation_table(ms_path: Path) -> dict[str, Any]:
             return empty
         result: dict[str, Any] = {}
         cols = tb.colnames()
-        result["telescope"] = tb.getcol("TELESCOPE_NAME")[0] if "TELESCOPE_NAME" in cols else "Unknown"
+        result["telescope"] = (
+            tb.getcol("TELESCOPE_NAME")[0] if "TELESCOPE_NAME" in cols else "Unknown"
+        )
         result["observer"] = tb.getcol("OBSERVER")[0] if "OBSERVER" in cols else None
         result["project"] = tb.getcol("PROJECT")[0] if "PROJECT" in cols else None
         if "TIME_RANGE" in cols:
@@ -349,7 +361,7 @@ def read_polarization_table(ms_path: Path) -> dict[str, Any]:
         tb.close()
 
 
-def extract_time_info(tb: Any) -> dict[str, Any]:
+def extract_time_info(tb: table) -> dict[str, Any]:
     times = tb.getcol("TIME")
     unique_times = np.unique(times)
     time_min = mjd_seconds_to_datetime(float(np.min(times)))
@@ -364,35 +376,57 @@ def extract_time_info(tb: Any) -> dict[str, Any]:
     }
 
 
-def extract_uv_info(tb: Any) -> dict[str, Any]:
-    n_rows = tb.nrows()
-    sample_size = min(10000, n_rows)
-    if "UVW" not in tb.colnames():
-        return {"baseline_lengths": None, "uv_range": None}
+def extract_uv_info(tb: table) -> dict[str, Any]:
+    """Physical length range of the baselines that hold data, in metres.
 
-    row_indices = np.linspace(0, n_rows - 1, sample_size, dtype=int)
-    uvw = tb.getcol("UVW", startrow=int(row_indices[0]), nrow=len(row_indices))
-    baseline_lengths_m = np.sqrt(uvw[:, 0] ** 2 + uvw[:, 1] ** 2)
+    Read from ANTENNA positions over the distinct cross-correlation pairs in
+    the main table, so it is exact and covers every row. A physical length
+    bounds every projection of it, so the maximum gives the finest
+    resolution the array reaches at any hour angle, not this observation's
+    uv extent.
+    """
+    if not {"ANTENNA1", "ANTENNA2"} <= set(tb.colnames()):
+        return {"baseline_lengths": None, "uv_range": None}
+    with table(tb.getkeyword("ANTENNA"), ack=False) as antennas:
+        if "POSITION" not in antennas.colnames() or antennas.nrows() == 0:
+            return {"baseline_lengths": None, "uv_range": None}
+        positions = antennas.getcol("POSITION")
+    with taql("select distinct ANTENNA1, ANTENNA2 from $tb where ANTENNA1 != ANTENNA2") as pairs:
+        if pairs.nrows() == 0:
+            return {"baseline_lengths": None, "uv_range": None}
+        antenna1 = pairs.getcol("ANTENNA1")
+        antenna2 = pairs.getcol("ANTENNA2")
+    lengths = np.linalg.norm(positions[antenna1] - positions[antenna2], axis=1)
     return {
-        "baseline_lengths": (float(np.min(baseline_lengths_m)), float(np.max(baseline_lengths_m))),
+        "baseline_lengths": (float(np.min(lengths)), float(np.max(lengths))),
         "uv_range": None,
     }
 
 
-def extract_flag_info(tb: Any, n_rows: int) -> dict[str, Any]:
+def extract_flag_info(tb: table) -> dict[str, Any]:
+    """Fraction of all visibility cells flagged, counted over every row.
+
+    FLAG_ROW set flags its whole row whatever FLAG holds. casacore does the
+    counting row by row, so the column is never loaded whole, and rows of
+    different shape (spectral windows with different channel counts) count
+    alike.
+    """
     if "FLAG" not in tb.colnames():
         return {"flagged_fraction": 0.0}
-    sample_size = min(1000, n_rows)
-    row_indices = np.linspace(0, n_rows - 1, sample_size, dtype=int)
-    flags = tb.getcol("FLAG", startrow=int(row_indices[0]), nrow=len(row_indices))
-    return {"flagged_fraction": float(np.mean(flags))}
+    flagged = "FLAG || FLAG_ROW" if "FLAG_ROW" in tb.colnames() else "FLAG"
+    with taql(
+        f"select gsum(ntrue({flagged})) as FLAGGED, gsum(nelements(FLAG)) as TOTAL from $tb"
+    ) as counts:
+        total = int(counts.getcell("TOTAL", 0))
+        flagged_cells = int(counts.getcell("FLAGGED", 0))
+    return {"flagged_fraction": flagged_cells / total if total else 0.0}
 
 
-def extract_scan_info(tb: Any) -> dict[str, Any]:
+def extract_scan_info(tb: table) -> dict[str, Any]:
     result: dict[str, Any] = {"scan_intents": []}
     if "SCAN_NUMBER" in tb.colnames():
         scans = tb.getcol("SCAN_NUMBER")
-        result["number_of_scans"] = int(len(np.unique(scans)))
+        result["number_of_scans"] = len(np.unique(scans))
     else:
         result["number_of_scans"] = None
     if "STATE_ID" in tb.colnames():

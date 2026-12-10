@@ -71,10 +71,10 @@ from __future__ import annotations
 
 import contextlib
 import time
-from collections.abc import Callable, Iterator, Sequence
+from collections.abc import Callable, Iterable, Iterator, Sequence
 
 import click
-from rich.console import Console
+from rich.console import Console, RenderableType
 from rich.highlighter import RegexHighlighter
 from rich.padding import Padding
 from rich.progress import (
@@ -287,12 +287,8 @@ _INLINE_PATTERNS = [
 # followed by indented `read:`/`source:` handles and an optional snippet.
 _HITS_HEADER = r'(?m)^(?P<count>\d+) hits for (?P<query>".*") in (?P<collection>\S+)$'
 _HITS_NOTE = r"(?m)^(?P<note>Note: [^\n]*)$"
-_HIT_LINE = (
-    r"(?m)^(?P<rank>\[\d+\])\s(?P<title>[^\n]*?)(?=\s#\S|\s\s(?:bm25|cos|rrf)=|$)"
-)
-_HIT_SECTION = (
-    r"(?m)^\[\d+\]\s[^\n]*?(?P<section>\s#\S[^\n]*?)(?=\s\s(?:bm25|cos|rrf)=|$)"
-)
+_HIT_LINE = r"(?m)^(?P<rank>\[\d+\])\s(?P<title>[^\n]*?)(?=\s#\S|\s\s(?:bm25|cos|rrf)=|$)"
+_HIT_SECTION = r"(?m)^\[\d+\]\s[^\n]*?(?P<section>\s#\S[^\n]*?)(?=\s\s(?:bm25|cos|rrf)=|$)"
 _HIT_SCORE = r"(?P<score_label>\b(?:bm25|cos|rrf)=)(?P<score>[\d.]+)"
 _HIT_LABEL = r"(?m)^\s+(?P<label>read|source):"
 _HIT_HANDLE = r"(?P<key>\b(?:document_id|chunk_index)=)(?P<identifier>\S+)"
@@ -650,7 +646,7 @@ class _StackedProgress(Progress):
     it is rendered here instead, behind a spinner, with the bar row beneath.
     """
 
-    def get_renderables(self):
+    def get_renderables(self) -> Iterable[RenderableType]:
         frame = _SPINNER_FRAMES[
             int(time.monotonic() / _SPINNER_SECONDS_PER_FRAME) % len(_SPINNER_FRAMES)
         ]
@@ -755,9 +751,7 @@ def following_steps(wanted: bool) -> Iterator[None]:
         _next_steps_wanted = previous
 
 
-def next_step(
-    command: str, *, before: str = "", note: str = "", stderr: bool = False
-) -> None:
+def next_step(command: str, *, before: str = "", note: str = "", stderr: bool = False) -> None:
     """The "what to run now" line a command closes with, as a `hint:`.
 
     One helper so the phrasing and the command's styling stay identical
@@ -883,7 +877,8 @@ def document_entry(title: str, document_id: str, managed_by: str) -> None:
     wrapped = Text(title or document_id, style="boepie.title").wrap(console, width)
 
     lines: list[Text] = [Text(line.plain) for line in wrapped] or [Text()]
-    for line, source in zip(lines, wrapped):
+    # Not strict: with nothing to wrap, `lines` holds one empty placeholder.
+    for line, source in zip(lines, wrapped, strict=False):
         line.spans = list(source.spans)
         line.style = source.style
     if len(lines[-1]) + 1 + len(handle) <= width:
@@ -893,9 +888,7 @@ def document_entry(title: str, document_id: str, managed_by: str) -> None:
         lines.append(handle)
 
     for position, line in enumerate(lines):
-        console.print(
-            line if position == 0 else Text(indent).append_text(line), soft_wrap=True
-        )
+        console.print(line if position == 0 else Text(indent).append_text(line), soft_wrap=True)
 
 
 def document_leaf(title: str, document_id: str, managed_by: str) -> Text:

@@ -1,0 +1,88 @@
+"""Which tools need which packages, and whether this environment has them.
+
+boepie declares no scientific package: stimela, scabha, python-casacore and
+numpy are the workspace's. So the server checks, before importing anything,
+whether each group's packages can be found in the interpreter it runs in,
+and registers a refusing tool where they cannot (see `boepie.refusals`).
+
+The check is `importlib.util.find_spec`, not distribution metadata: a module
+hidden from import (`sys.modules[name] = None`) or a package directory
+deleted by hand keeps its metadata, and an import would still fail. Only
+top-level names are asked, which locates the package without running it.
+
+A global module: it imports neither `boepie.pipeline` nor the stack.
+"""
+
+from __future__ import annotations
+
+import importlib.util
+from dataclasses import dataclass
+
+
+@dataclass(frozen=True)
+class RequiredPackage:
+    """A package a tool group imports: its import name and its distribution name."""
+
+    import_name: str
+    distribution: str
+
+
+@dataclass(frozen=True)
+class ToolGroup:
+    """Tools that stand or fall together, because they need the same packages.
+
+    `modules` are searched in order for each tool's function, so a group may
+    span modules; they are imported only when every package is present.
+    """
+
+    name: str
+    modules: tuple[str, ...]
+    tools: tuple[str, ...]
+    packages: tuple[RequiredPackage, ...]
+    install_command: str
+
+
+STIMELA = ToolGroup(
+    name="stimela",
+    modules=("boepie.pipeline.cabs", "boepie.pipeline.recipe"),
+    tools=(
+        "list_cabs",
+        "get_cab_docs",
+        "get_cab_schema",
+        "get_cab_params",
+        "list_recipes",
+        "get_recipe_docs",
+        "validate_recipe",
+        "run_recipe",
+    ),
+    packages=(
+        RequiredPackage(import_name="stimela", distribution="stimela"),
+        RequiredPackage(import_name="scabha", distribution="scabha"),
+    ),
+    # Not `uv add stimela`: stable stimela 2.1.4 pins pydantic<2, which boepie
+    # cannot run beside, and the resolver only reaches 2.2.0rc1 when
+    # pre-releases are allowed. cult-cargo is where the cabs come from.
+    install_command='uv add --prerelease=allow "stimela>=2.2.0rc1" cult-cargo',
+)
+
+MEASUREMENT_SET = ToolGroup(
+    name="measurement_set",
+    modules=("boepie.pipeline.measurement_set",),
+    tools=("get_ms_summary", "get_ms_info", "get_ms_fields"),
+    packages=(
+        RequiredPackage(import_name="casacore", distribution="python-casacore"),
+        RequiredPackage(import_name="numpy", distribution="numpy"),
+    ),
+    install_command="uv add python-casacore numpy",
+)
+
+TOOL_GROUPS: tuple[ToolGroup, ...] = (STIMELA, MEASUREMENT_SET)
+
+
+def missing_packages(group: ToolGroup) -> tuple[RequiredPackage, ...]:
+    """The group's packages this interpreter cannot import, in declared order."""
+    return tuple(
+        package
+        for package in group.packages
+        if importlib.util.find_spec(package.import_name) is None
+    )

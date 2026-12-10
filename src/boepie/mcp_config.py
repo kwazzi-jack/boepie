@@ -179,8 +179,7 @@ TARGETS: tuple[AgentTarget, ...] = (
         register=_codex_argv,
         probe=["codex", "mcp", "get", SERVER_NAME],
         scope="user",
-        note="Codex, through its own `codex mcp add` - user scope, not this "
-        "project.",
+        note="Codex, through its own `codex mcp add` - user scope, not this project.",
     ),
     AgentTarget(
         name="gemini",
@@ -250,9 +249,7 @@ def write_file_target(
     config = _read_json(path)
     servers = config.get(target.container)
     if servers is not None and not isinstance(servers, dict):
-        raise McpConfigError(
-            f"{path} has a '{target.container}' key that is not an object."
-        )
+        raise McpConfigError(f"{path} has a '{target.container}' key that is not an object.")
     servers = dict(servers or {})
 
     entry = _stdio_entry(command)
@@ -273,7 +270,7 @@ def write_file_target(
     return TargetResult(target.name, "written", path)
 
 
-def _same_server(existing: Any, entry: dict[str, Any]) -> bool:
+def _same_server(existing: object, entry: dict[str, Any]) -> bool:
     """Whether an entry already launches the same server.
 
     Compared on command and args only. An entry written by an agent's own
@@ -283,15 +280,15 @@ def _same_server(existing: Any, entry: dict[str, Any]) -> bool:
     """
     if not isinstance(existing, dict):
         return False
-    return (
+    # bool() because the file is JSON read as `Any`, so `==` on its values is
+    # typed `Any` too.
+    return bool(
         existing.get("command") == entry["command"]
         and list(existing.get("args") or []) == entry["args"]
     )
 
 
-def register_via_cli(
-    target: AgentTarget, directory: Path, command: list[str]
-) -> TargetResult:
+def register_via_cli(target: AgentTarget, directory: Path, command: list[str]) -> TargetResult:
     """Hand the registration to the agent's own CLI.
 
     Preferred over writing a file because the tool that owns the schema is
@@ -323,9 +320,7 @@ def register_via_cli(
     # it - `installed_executable` accepts several spellings and a CLI may be
     # a different program from the one that proves the agent is there.
     if shutil.which(argv[0]) is None:
-        return TargetResult(
-            target.name, "skipped", None, f"'{argv[0]}' is not on PATH"
-        )
+        return TargetResult(target.name, "skipped", None, f"'{argv[0]}' is not on PATH")
     try:
         completed = subprocess.run(
             argv,
@@ -373,9 +368,7 @@ def installed_executable(target: AgentTarget) -> str | None:
 
 def _not_installed(target: AgentTarget) -> TargetResult:
     looked_for = ", ".join(target.executables) or "nothing"
-    return TargetResult(
-        target.name, "skipped", None, f"not installed (looked for {looked_for})"
-    )
+    return TargetResult(target.name, "skipped", None, f"not installed (looked for {looked_for})")
 
 
 def _already_registered(target: AgentTarget, directory: Path) -> bool:
@@ -436,9 +429,7 @@ def inspect_target(name: str, directory: Path, command: list[str]) -> TargetInsp
 
     if target.relative_path is None:
         if _already_registered(target, directory):
-            return TargetInspection(
-                name, "opaque", detail="registered through its own CLI"
-            )
+            return TargetInspection(name, "opaque", detail="registered through its own CLI")
         return TargetInspection(name, "missing", detail="its own CLI has no entry")
 
     path = directory / target.relative_path
@@ -467,9 +458,7 @@ def inspect_target(name: str, directory: Path, command: list[str]) -> TargetInsp
     )
 
 
-def apply_target(
-    name: str, directory: Path, command: list[str], *, force: bool
-) -> TargetResult:
+def apply_target(name: str, directory: Path, command: list[str], *, force: bool) -> TargetResult:
     """Register the server with one agent, by whichever route it offers.
 
     **Nothing is done for an agent that is not installed.** That check comes

@@ -1,0 +1,582 @@
+# Defects, and the tests that must catch them. Run with
+# `uv run scripts/inject.py`, or `--label <text>` for some of them.
+#
+# A row is one edit that breaks one behaviour: `old` must occur exactly once
+# in `file`, and at least one of `tests` must fail on an assertion when `new`
+# replaces it. Literal strings ('...', '''...''') carry the text exactly; a
+# basic string ("...") is used only where an edit needs a newline escape.
+# Add a row when a test is written that matters; a row whose label no longer
+# describes what it replaces is worse than none.
+
+# --- what kennis holds (unit m0i) ------------------------------------------
+
+[[injection]]
+label = "kennis is asked without --json"
+file = "src/boepie/kennis_pack.py"
+old = '"pack", "list", "--json"]'
+new = '"pack", "list"]'
+tests = ["tests/test_kennis_pack.py::test_the_question_asked_is_pack_list"]
+
+[[injection]]
+label = "another format_version is read as version 1"
+file = "src/boepie/kennis_pack.py"
+old = 'if format_version != _FORMAT_VERSION:'
+new = 'if False:'
+tests = ["tests/test_kennis_pack.py::test_another_format_version_is_kennis_unable_to_answer"]
+
+[[injection]]
+label = "a document boepie cannot read is reported as the pack not held"
+file = "src/boepie/kennis_pack.py"
+old = "    except ValidationError as error:\n        return KennisCannotAnswer("
+new = "    except ValidationError as error:\n        return PackNotHeld()\n        return KennisCannotAnswer("
+tests = ["tests/test_kennis_pack.py::test_a_document_boepie_cannot_read_is_kennis_unable_to_answer"]
+
+[[injection]]
+label = "a field kennis adds breaks the parse"
+file = "src/boepie/kennis_pack.py"
+old = 'class _PackList(BaseModel):'
+new = 'class _PackList(BaseModel, extra="forbid"):'
+tests = ["tests/test_kennis_pack.py::test_a_field_boepie_does_not_read_is_ignored"]
+
+[[injection]]
+label = "the pack id anywhere in the document counts as held"
+file = "src/boepie/kennis_pack.py"
+old = "    for pack in listing.packs:\n"
+new = "    if PACK_ID in document:\n        return PackHeld(\"0.3.0\")\n    for pack in listing.packs:\n"
+tests = ["tests/test_kennis_pack.py::test_a_half_written_pack_is_not_held"]
+
+[[injection]]
+label = "kennis inherits the server's stdin"
+file = "src/boepie/kennis_pack.py"
+old = "            [executable, \"pack\", \"list\", \"--json\"],\n            stdin=subprocess.DEVNULL,\n"
+new = "            [executable, \"pack\", \"list\", \"--json\"],\n"
+tests = ["tests/test_kennis_pack.py::test_stdin_is_closed"]
+
+[[injection]]
+label = "the held version is the pack's id"
+file = "src/boepie/kennis_pack.py"
+old = 'return PackHeld(pack.version)'
+new = 'return PackHeld(pack.id)'
+tests = ["tests/test_kennis_pack.py::test_a_listed_pack_is_held_at_its_version"]
+
+# --- the wire --------------------------------------------------------------
+
+[[injection]]
+label = "stimela's console is left on stdout"
+file = "src/boepie/pipeline/stimela_config.py"
+old = "\n_log_to_stderr()\n"
+new = "\n"
+tests = ["tests/stack/test_pipeline_stimela_config.py::test_a_pipeline_tool_writes_nothing_to_stdout"]
+
+[[injection]]
+label = "serve prints fastmcp's banner"
+file = "src/boepie/cli.py"
+old = 'show_banner=False'
+new = 'show_banner=True'
+tests = ["tests/stack/test_serve_process.py::test_serve_writes_nothing_to_stdout_and_no_banner_to_stderr"]
+
+# --- the instructions block ------------------------------------------------
+
+[[injection]]
+label = "the text without the pack names a kennis tool"
+file = "src/boepie/instructions.py"
+old = 'Answer parameter questions from the tools above.'
+new = 'Answer parameter questions from the tools above, or search_docs.'
+tests = ["tests/stack/test_instructions.py::test_without_the_pack_no_kennis_tool_is_named"]
+
+# --- the 3.12 floor --------------------------------------------------------
+
+[[injection]]
+label = "a type-parameter default (3.13) in a scanned file"
+# Not a module the suite imports: a SyntaxError there would stop pytest
+# before the dialect test could fail, and the row would say nothing.
+file = "scripts/check_commit_message.py"
+old = 'def body_lines(message: str) -> list[str]:'
+new = "def body_lines[T = str](message: str) -> list[str]:"
+tests = ["tests/test_dialect.py::test_every_python_file_parses_at_the_floor"]
+
+# --- the checks ------------------------------------------------------------
+
+[[injection]]
+label = "the ascii check omits the name of a lone file"
+file = "scripts/check_ascii.sh"
+old = 'grep -rHIn '
+new = 'grep -rIn '
+tests = ["tests/test_checks.py::test_a_single_file_is_named"]
+
+[[injection]]
+label = "the ascii check reads binary files"
+file = "scripts/check_ascii.sh"
+old = 'grep -rHIn '
+new = 'grep -rHn '
+tests = [
+  "tests/test_checks.py::test_a_binary_file_is_not_text",
+  "tests/test_checks.py::test_compiled_bytecode_is_not_text",
+]
+
+[[injection]]
+label = "the ascii check reads a grep failure as a pass"
+file = "scripts/check_ascii.sh"
+old = 'grep failed with status $status" >&2; exit 2 ;;'
+new = 'grep failed with status $status" >&2; exit 0 ;;'
+tests = ["tests/test_checks.py::test_a_grep_failure_is_not_a_pass"]
+
+[[injection]]
+label = "the type-ignore check reads a grep failure as a pass"
+file = "scripts/check_no_type_ignore.sh"
+old = 'grep failed with status $status" >&2; exit 2 ;;'
+new = 'grep failed with status $status" >&2; exit 0 ;;'
+tests = ["tests/test_checks.py::test_a_grep_failure_in_the_type_ignore_check_is_not_a_pass"]
+
+[[injection]]
+label = "the type-ignore check misses a space after the hash"
+file = "scripts/check_no_type_ignore.sh"
+old = "'#[[:space:]]*type:"
+new = "'#type:"
+tests = ["tests/test_checks.py::test_a_silenced_type_error_fails"]
+
+[[injection]]
+label = "the ascii check runs when given no paths"
+file = "scripts/check_ascii.sh"
+old = 'if [ "$#" -eq 0 ]; then'
+new = 'if false; then'
+tests = ["tests/test_checks.py::test_no_paths_says_it_checked_nothing"]
+
+[[injection]]
+label = "the type-ignore check omits the name of a lone file"
+file = "scripts/check_no_type_ignore.sh"
+old = 'grep -HnE'
+new = 'grep -nE'
+tests = ["tests/test_checks.py::test_a_silenced_type_error_fails"]
+
+[[injection]]
+label = "the commit check reads git's commentary as a body"
+file = "scripts/check_commit_message.py"
+old = ' and not line.startswith("#")'
+new = ''
+tests = ["tests/test_checks.py::test_a_one_line_message_with_git_commentary_passes"]
+
+[[injection]]
+label = "the commit check lets a trailer through"
+file = "scripts/check_commit_message.py"
+old = 'if line.strip() and not line.startswith("#")]'
+new = 'if line.strip() and ":" not in line and not line.startswith("#")]'
+tests = ["tests/test_checks.py::test_a_message_with_a_trailer_fails"]
+
+# --- this harness ----------------------------------------------------------
+
+[[injection]]
+label = "the harness counts any failure as a catch"
+file = "scripts/inject.py"
+old = 'if outcome.failure.startswith(_ASSERTION_PREFIXES):'
+new = 'if True:'
+tests = ["tests/test_inject.py::test_an_injection_that_breaks_the_code_is_not_a_catch"]
+
+[[injection]]
+label = "the harness applies an anchor that is not unique"
+file = "scripts/inject.py"
+old = 'if occurrences != 1:'
+new = 'if occurrences == 0:'
+tests = ["tests/test_inject.py::test_an_anchor_that_occurs_twice_is_refused_unwritten"]
+
+[[injection]]
+label = "the harness reads no test having run as a miss"
+file = "scripts/inject.py"
+old = "    if not named:\n        return Verdict(\"ERROR\", f\"none of the named tests ran"
+new = "    if False:\n        return Verdict(\"ERROR\", f\"none of the named tests ran"
+tests = ["tests/test_inject.py::test_a_skipped_test_is_an_error_not_a_miss"]
+
+[[injection]]
+label = "the harness skips the run after restoring"
+file = "scripts/inject.py"
+old = "    if red or not _named(row.tests, restored):"
+new = "    if False:"
+tests = ["tests/test_inject.py::test_a_test_that_fails_without_the_injection_is_an_error"]
+
+[[injection]]
+label = "the harness restores only when the run returns"
+file = "scripts/inject.py"
+old = "    try:\n        target.write_bytes(injected)\n        under_injection = _run_tests(row.tests, root=root, timeout=timeout)\n    finally:\n        target.write_bytes(original)\n        backup.unlink()\n"
+new = "    target.write_bytes(injected)\n    under_injection = _run_tests(row.tests, root=root, timeout=timeout)\n    if not isinstance(under_injection, Verdict):\n        target.write_bytes(original)\n        backup.unlink()\n"
+tests = ["tests/test_inject.py::test_the_file_is_restored_byte_for_byte"]
+
+[[injection]]
+label = "the harness writes over a killed run's backup"
+file = "scripts/inject.py"
+old = "    if backup.exists():\n"
+new = "    if False:\n"
+tests = ["tests/test_inject.py::test_a_backup_left_by_a_killed_run_stops_the_next"]
+
+[[injection]]
+label = "the harness leaves bytecode in place"
+file = "scripts/inject.py"
+old = "        if \"__pycache__\" in subdirectories:\n            shutil.rmtree"
+new = "        if False:\n            shutil.rmtree"
+tests = ["tests/test_inject.py::test_bytecode_is_cleared_and_not_written"]
+
+[[injection]]
+label = "the harness waits for a hung test"
+file = "scripts/inject.py"
+old = "                timeout=timeout,\n                check=False,"
+new = "                check=False,"
+tests = ["tests/test_inject.py::test_a_timeout_is_an_error"]
+
+[[injection]]
+label = "the harness reads a skipped test as passed"
+file = "scripts/inject.py"
+old = "        if case.find(\"skipped\") is not None:\n            continue\n"
+new = ""
+tests = ["tests/test_inject.py::test_a_skipped_test_is_an_error_not_a_miss"]
+
+[[injection]]
+label = "the harness cannot name a whole file or class"
+file = "scripts/inject.py"
+old = 'outcome.test_id.startswith((test + "[", test + "::"))'
+new = 'outcome.test_id.startswith(test + "[")'
+tests = ["tests/test_inject.py::test_a_test_in_a_class_or_a_whole_class_can_be_named"]
+
+# --- the import rules (unit m0l) -------------------------------------------
+
+[[injection]]
+label = "a global module imports the pipeline"
+file = "src/boepie/mcp_config.py"
+old = "import json\nimport os\n"
+new = "import json\nimport os\n\nfrom boepie.pipeline import runner\n"
+tests = ["tests/test_architecture.py::test_a_global_module_imports_no_pipeline_and_no_stack[boepie.mcp_config]"]
+
+[[injection]]
+label = "a global module imports a stack package inside a function"
+file = "src/boepie/kennis_pack.py"
+old = "def _find_kennis() -> str | None:\n"
+new = "def _find_kennis() -> str | None:\n    import numpy\n\n"
+tests = ["tests/test_architecture.py::test_a_global_module_imports_no_pipeline_and_no_stack[boepie.kennis_pack]"]
+
+[[injection]]
+label = "the command line imports the server at import time"
+file = "src/boepie/cli.py"
+old = "from boepie import __version__\n"
+new = "from boepie import __version__\nfrom boepie.server import create_server\n"
+tests = ["tests/test_architecture.py::test_a_global_module_reaches_the_server_only_from_a_function[boepie.cli]"]
+
+[[injection]]
+label = "a global module loads the pipeline by a name the walk cannot see"
+file = "src/boepie/kennis_pack.py"
+old = "import shutil\nimport subprocess\n"
+new = "import importlib\nimport shutil\nimport subprocess\n\nimportlib.import_module(\"boepie.\" + \"pipeline.runner\")\n"
+tests = ["tests/test_architecture.py::test_the_global_commands_run_without_the_stack"]
+
+[[injection]]
+label = "the pipeline imports the command line"
+file = "src/boepie/pipeline/runner.py"
+old = "import os\nimport subprocess\n"
+new = "import os\nimport subprocess\n\nimport click\n"
+tests = ["tests/test_architecture.py::test_a_pipeline_module_imports_no_protocol_and_no_command_line[boepie.pipeline.runner]"]
+
+[[injection]]
+label = "the pipeline imports the protocol"
+file = "src/boepie/pipeline/cabs.py"
+old = "import fnmatch\n"
+new = "import fnmatch\n\nfrom fastmcp import Context\n"
+tests = ["tests/test_architecture.py::test_a_pipeline_module_imports_no_protocol_and_no_command_line[boepie.pipeline.cabs]"]
+
+# --- exact MeasurementSet quantities (step 1a, concerns #34, #35) ----------
+
+[[injection]]
+label = "the flag fraction is read from the first rows"
+file = "src/boepie/pipeline/ms/extraction.py"
+old = 'as TOTAL from $tb"'
+new = 'as TOTAL from $tb where rownr() < 1000"'
+tests = ["tests/stack/test_measurement_set_extraction.py::test_the_flagged_fraction_counts_every_row"]
+
+[[injection]]
+label = "a row flag is ignored"
+file = "src/boepie/pipeline/ms/extraction.py"
+old = '"FLAG || FLAG_ROW" if'
+new = '"FLAG" if'
+tests = ["tests/stack/test_measurement_set_extraction.py::test_a_row_flag_flags_every_cell_of_its_row"]
+
+[[injection]]
+label = "every antenna pair counts as a baseline, with data or not"
+file = "src/boepie/pipeline/ms/extraction.py"
+old = "    lengths = np.linalg.norm(positions[antenna1] - positions[antenna2], axis=1)\n"
+new = "    antenna1, antenna2 = np.triu_indices(len(positions), 1)\n    lengths = np.linalg.norm(positions[antenna1] - positions[antenna2], axis=1)\n"
+tests = ["tests/stack/test_measurement_set_extraction.py::test_baselines_are_the_physical_lengths_of_the_pairs_with_data"]
+
+[[injection]]
+label = "an autocorrelation counts as a baseline"
+file = "src/boepie/pipeline/ms/extraction.py"
+old = ' where ANTENNA1 != ANTENNA2"'
+new = '"'
+tests = ["tests/stack/test_measurement_set_extraction.py::test_baselines_are_the_physical_lengths_of_the_pairs_with_data"]
+
+# --- the kennis pack (step 1b) ---------------------------------------------
+
+[[injection]]
+label = "boepie looks for a pack id the pack file does not declare"
+file = "src/boepie/kennis_pack.py"
+old = 'PACK_ID: Final = "radio-data-reduction"'
+new = 'PACK_ID: Final = "stimela"'
+tests = ["tests/test_pack.py::test_the_pack_file_declares_the_id_boepie_looks_for"]
+
+[[injection]]
+label = "a shipped guide names a private library"
+file = "src/boepie/pack/content/cabs/wsclean.md"
+old = "# Citations\n"
+new = "See also breifast.\n\n# Citations\n"
+tests = ["tests/test_pack.py::test_no_shipped_file_names_a_private_library_or_a_removed_tool[private]"]
+
+[[injection]]
+label = "a shipped guide names a removed tool"
+file = "src/boepie/pack/content/index.md"
+old = 'kennis `search` in `docs`'
+new = '`search_docs`'
+tests = ["tests/test_pack.py::test_no_shipped_file_names_a_private_library_or_a_removed_tool[removed]"]
+
+[[injection]]
+label = "a shipped guide cites a paper the pack does not declare"
+file = "src/boepie/pack/content/cabs/wsclean.md"
+old = "- offringaWscleanImplementationFast2014"
+new = "- offringaWscleanImplementationFast2015"
+tests = ["tests/test_pack.py::test_every_cited_paper_is_declared"]
+
+[[injection]]
+label = "a shipped file changes without kennis pack update"
+file = "src/boepie/pack/content/index.md"
+old = "Read this note first"
+new = "Read this first"
+tests = ["tests/test_pack.py::test_kennis_validates_the_pack"]
+
+[[injection]]
+label = "a paper is declared without its title"
+file = "src/boepie/pack/radio-data-reduction.ken.yml"
+old = "        title: \"Real-Time Calibration of the Murchison Widefield Array\",\n"
+new = ""
+tests = ["tests/test_pack.py::test_every_paper_says_what_it_is_before_it_is_fetched"]
+
+# --- instructions that complement kennis's (step 1c) -----------------------
+
+[[injection]]
+label = "the held text sends the agent to a removed kennis tool"
+file = "src/boepie/instructions.py"
+old = '`search` kennis first'
+new = '`search_docs` kennis first'
+tests = ["tests/stack/test_instructions.py::test_no_case_names_a_tool_kennis_no_longer_has[PackHeld]"]
+
+[[injection]]
+label = "boepie names the pack differently from the pack file"
+file = "src/boepie/kennis_pack.py"
+old = 'PACK_NAME: Final = "Radio interferometry data reduction"'
+new = 'PACK_NAME: Final = "stimela pipelines"'
+tests = ["tests/test_pack.py::test_the_pack_file_declares_the_id_boepie_looks_for"]
+
+# --- boepie setup (step 1e) ------------------------------------------------
+
+[[injection]]
+label = "setup hands kennis a pack path that does not exist"
+file = "src/boepie/kennis_pack.py"
+old = 'PACK_FILE: Final = Path(__file__).resolve().parent / "pack" /'
+new = 'PACK_FILE: Final = Path(__file__).resolve().parent / "packs" /'
+tests = ["tests/test_cli_setup.py::test_with_kennis_setup_installs_the_pack_and_nothing_else"]
+
+[[injection]]
+label = "setup runs kennis outside the workspace"
+file = "src/boepie/kennis_pack.py"
+old = "            cwd=project,\n"
+new = ""
+tests = ["tests/test_cli_setup.py::test_with_kennis_setup_installs_the_pack_and_nothing_else"]
+
+[[injection]]
+label = "setup registers every workspace agent, not Claude Code alone"
+file = "src/boepie/cli.py"
+old = '_register_agents(target_dir, ("claude",), command, force=force)'
+new = '_register_agents(target_dir, DEFAULT_TARGETS, command, force=force)'
+tests = ["tests/test_cli_setup.py::test_setup_registers_claude_code_at_project_scope_and_no_other_agent"]
+
+[[injection]]
+label = "setup succeeds without Claude Code"
+file = "src/boepie/cli.py"
+old = "        failures.append(\"Claude Code is not installed (no `claude` on PATH)\")\n"
+new = "        pass\n"
+tests = ["tests/test_cli_setup.py::test_without_claude_code_setup_fails_and_says_why"]
+
+[[injection]]
+label = "setup reads kennis's refusal from stderr only"
+file = "src/boepie/kennis_pack.py"
+old = 'output = f"{result.stderr}\n{result.stdout}"'
+new = 'output = result.stderr'
+tests = ["tests/test_cli_setup.py::test_kennis_s_reason_and_hints_are_shown_from_whichever_stream_it_used"]
+
+# --- the guides as notes (step 1f) ------------------------------------------
+
+[[injection]]
+label = "the pack ships its guides as context again"
+file = "src/boepie/pack/radio-data-reduction.ken.yml"
+old = "  notes:\n    - {\n        source: \"content/\","
+new = "  others:\n    - {\n        source: \"content/\","
+tests = ["tests/test_pack.py::test_the_guides_are_notes_for_the_machine_not_context_for_one_project"]
+
+[[injection]]
+label = "setup still declares the pack for the project"
+file = "src/boepie/kennis_pack.py"
+old = 'return _run_kennis((executable, "pack", "install", str(PACK_FILE)), project)'
+new = "_run_kennis((executable, \"pack\", \"install\", str(PACK_FILE)), project)\n    return _run_kennis((executable, \"context\", \"packs\", PACK_ID), project)"
+tests = ["tests/test_cli_setup.py::test_with_kennis_setup_installs_the_pack_and_nothing_else"]
+
+[[injection]]
+label = "setup names the sync even after a failed install"
+file = "src/boepie/cli.py"
+old = """            failures.append(" ".join(argv))\n"""
+new = """            failures.append(" ".join(argv))\n            display.next_step("kennis corpus sync")\n"""
+tests = ["tests/test_cli_setup.py::test_a_failed_install_is_reported"]
+
+[[injection]]
+label = "setup tells the user to sync context"
+file = "src/boepie/cli.py"
+old = "\"kennis corpus sync\",\n"
+new = "\"kennis context sync\",\n"
+tests = ["tests/test_cli_setup.py::test_after_the_install_setup_names_the_sync_that_brings_the_pack_in"]
+
+[[injection]]
+label = "the held text says the guides are in context"
+file = "src/boepie/instructions.py"
+old = 'guides are in `notes`, filed under `{PACK_ID}`.'
+new = 'guides are in `context`, after `kennis context packs {PACK_ID}`.'
+tests = ["tests/stack/test_instructions.py::test_with_the_pack_the_guides_are_placed_in_notes_under_its_id"]
+
+# --- CI/CD like kennis's (unit m0n) ------------------------------------------
+
+[[injection]]
+label = "the PyPI publisher's environment is renamed"
+file = ".github/workflows/release.yml"
+old = "      name: pypi\n"
+new = "      name: production\n"
+tests = ["tests/test_release.py::test_only_the_publishing_job_can_mint_an_upload_token[release.yml]"]
+
+[[injection]]
+label = "the release grants the upload token to every job"
+file = ".github/workflows/release.yml"
+old = "permissions:\n  contents: read\n"
+new = "permissions:\n  contents: read\n  id-token: write\n"
+tests = ["tests/test_release.py::test_only_the_publishing_job_can_mint_an_upload_token[release.yml]"]
+
+[[injection]]
+label = "the rehearsal uploads to PyPI itself"
+file = ".github/workflows/rehearse.yml"
+old = "          --publish-url https://test.pypi.org/legacy/\n"
+new = "          --publish-url https://upload.pypi.org/legacy/\n"
+tests = ["tests/test_release.py::test_only_the_publishing_job_can_mint_an_upload_token[rehearse.yml]"]
+
+[[injection]]
+label = "the release builds without comparing the tag with the version"
+file = ".github/workflows/release.yml"
+old = 'project="$(uv version --short)"'
+new = 'project="$GITHUB_REF_NAME"'
+tests = ["tests/test_release.py::test_a_release_refuses_a_tag_that_is_not_the_project_s_version"]
+
+[[injection]]
+label = "the release builds without waiting for passing tests"
+file = ".github/workflows/release.yml"
+old = "    needs: tested\n"
+new = ""
+tests = ["tests/test_release.py::test_a_release_is_built_only_from_a_commit_whose_tests_passed"]
+
+[[injection]]
+label = "the rehearsal skips Ubuntu 24.04"
+file = ".github/workflows/rehearse.yml"
+old = "        include:\n          - os: ubuntu-24.04\n            python: \"3.12\"\n"
+new = ""
+tests = ["tests/test_release.py::test_the_rehearsal_installs_on_every_pair_the_tests_run_on"]
+
+[[injection]]
+label = "the tests skip 3.13"
+file = ".github/workflows/tests.yml"
+old = "          - os: ubuntu-latest\n            python: \"3.13\"\n            stack: true\n"
+new = ""
+tests = ["tests/test_release.py::test_the_tests_run_on_every_python_the_project_admits"]
+
+[[injection]]
+label = "the floor goes back to 3.11"
+file = "pyproject.toml"
+old = 'requires-python = ">=3.12,<3.15"'
+new = 'requires-python = ">=3.11,<3.15"'
+tests = ["tests/test_dialect.py::test_the_local_interpreter_and_the_declared_floor_agree"]
+
+[[injection]]
+label = "the build backend excludes the uv that builds it"
+file = "pyproject.toml"
+old = 'requires = ["uv_build>=0.13.5,<0.14.0"]'
+new = 'requires = ["uv_build>=0.12.16,<0.13.0"]'
+tests = ["tests/test_dependencies.py::test_the_build_backend_admits_the_uv_that_builds_it"]
+
+# --- availability and refusals (unit step2a) --------------------------------
+
+[[injection]]
+label = "availability is read from metadata, so a hidden package counts as present"
+file = "src/boepie/availability.py"
+old = 'if importlib.util.find_spec(package.import_name) is None'
+new = 'if False'
+tests = ["tests/test_availability.py::test_an_unavailable_tool_says_so_where_the_agent_first_reads_it"]
+
+[[injection]]
+label = "only the first missing package is named"
+file = "src/boepie/refusals.py"
+old = 'names = " and ".join(package.distribution for package in missing)'
+new = 'names = missing[0].distribution'
+tests = ["tests/test_availability.py::test_every_missing_package_of_a_group_is_named"]
+
+[[injection]]
+label = "the refusal leaves out the environment"
+file = "src/boepie/refusals.py"
+old = '''f"runs in ({environment}), so {tool} cannot answer. Install into that "'''
+new = '''f"runs in, so {tool} cannot answer. Install into that "'''
+tests = ["tests/test_availability.py::test_without_casacore_a_measurement_set_tool_refuses_and_says_how_to_fix_it"]
+
+[[injection]]
+label = "the refusal leaves out the install command"
+file = "src/boepie/refusals.py"
+old = '''f"environment with `{group.install_command}`, then restart the MCP server."'''
+new = '''f"environment, then restart the MCP server."'''
+tests = ["tests/test_availability.py::test_without_stimela_a_stimela_tool_refuses_and_says_how_to_fix_it"]
+
+[[injection]]
+label = "the refusal leaves out the other tools disabled with it"
+file = "src/boepie/refusals.py"
+old = '''    return f" Unavailable for the same reason: {', '.join(others)}."'''
+new = '''    return ""'''
+tests = ["tests/test_availability.py::test_without_casacore_a_measurement_set_tool_refuses_and_says_how_to_fix_it"]
+
+[[injection]]
+label = "a refused tool is left out of the tool list"
+file = "src/boepie/server.py"
+old = """            server.add_tool(
+                _unavailable(
+                    PackageMissing("""
+new = """            continue
+            server.add_tool(
+                _unavailable(
+                    PackageMissing("""
+tests = ["tests/test_availability.py::test_the_server_lists_every_tool_whatever_is_missing"]
+
+[[injection]]
+label = "an import error is raised rather than refused"
+file = "src/boepie/server.py"
+old = """        except ImportError as error:
+            return ImportFailed("""
+new = """        except ImportError as error:
+            raise
+            return ImportFailed("""
+tests = ["tests/test_availability.py::test_a_package_that_is_present_but_fails_to_import_is_refused_with_its_error"]
+
+[[injection]]
+label = "one missing package refuses every group"
+file = "src/boepie/server.py"
+old = "    missing = missing_packages(group)\n"
+new = "    missing = missing_packages(group) or tuple(p for g in TOOL_GROUPS for p in missing_packages(g))\n"
+tests = ["tests/stack/test_availability_with_stack.py::test_without_casacore_the_stimela_tools_still_answer"]
+
+[[injection]]
+label = "the server imports the pipeline at its top again"
+file = "src/boepie/server.py"
+old = "from boepie.availability import TOOL_GROUPS, ToolGroup, missing_packages\n"
+new = "from boepie.availability import TOOL_GROUPS, ToolGroup, missing_packages\nimport boepie.pipeline.measurement_set\n"
+tests = ["tests/test_availability.py::test_the_server_builds_in_a_fresh_interpreter_without_a_package"]

@@ -8,9 +8,10 @@ The display groups drive the section-filtering used by the MCP tools.
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from datetime import datetime, timedelta
 from pathlib import Path
-from typing import Annotated, Any, Callable, ClassVar, Self
+from typing import Annotated, Any, ClassVar, Self
 
 import numpy as np
 from pydantic import (
@@ -83,7 +84,7 @@ _FIELD_FORMATTERS: dict[str, Callable[[Any], str | None]] = {
 }
 
 
-def _format_generic(value: Any) -> str | None:
+def _format_generic(value: object) -> str | None:
     """Fallback renderer for values without a dedicated formatter."""
     if value is None:
         return None
@@ -235,9 +236,7 @@ class MSInfo(BaseModel):
 
     # === Observational ===
     path: Annotated[Path, Field(description="Absolute path to the MS directory")]
-    telescope: Annotated[
-        str, Field(min_length=1, description="Telescope or array name")
-    ]
+    telescope: Annotated[str, Field(min_length=1, description="Telescope or array name")]
     observer: Annotated[str | None, Field(default=None)]
     project: Annotated[str | None, Field(default=None)]
     observation_date: Annotated[datetime | None, Field(default=None)]
@@ -246,9 +245,7 @@ class MSInfo(BaseModel):
     # === Array ===
     number_of_antennas: Annotated[int, Field(ge=0)]
     antenna_names: Annotated[list[str], Field(default_factory=list)]
-    antenna_positions: Annotated[
-        list[tuple[float, float, float]] | None, Field(default=None)
-    ]
+    antenna_positions: Annotated[list[tuple[float, float, float]] | None, Field(default=None)]
     array_center: Annotated[tuple[float, float, float] | None, Field(default=None)]
 
     # === Data dimensions ===
@@ -316,7 +313,7 @@ class MSInfo(BaseModel):
 
     @field_validator("path", mode="before")
     @classmethod
-    def _validate_path(cls, v: Any) -> Path:
+    def _validate_path(cls, v: object) -> Path:
         if isinstance(v, (str, Path)):
             return Path(v).absolute()
         raise ValueError(f"path must be str or Path, got {type(v)}")
@@ -432,9 +429,7 @@ class MSInfo(BaseModel):
     @computed_field
     @property
     def total_visibilities(self) -> int:
-        return (
-            self.number_of_rows * self.number_of_channels * self.number_of_polarizations
-        )
+        return self.number_of_rows * self.number_of_channels * self.number_of_polarizations
 
     @computed_field
     @property
@@ -463,9 +458,7 @@ class MSInfo(BaseModel):
             "flagged_fraction": self.flagged_fraction,
         }
 
-    def to_report(
-        self, sections: list[str] | None = None, title: str | None = None
-    ) -> str:
+    def to_report(self, sections: list[str] | None = None, title: str | None = None) -> str:
         """Render selected display groups as an F3 key/value report.
 
         ``sections`` is a list of group keys (see ``__display_groups__``);

@@ -76,7 +76,8 @@ def list_cabs(pattern: str | None = None) -> str:
     if not all_cabs:
         return skipped + (
             f"Error: no cab definitions found in the configured stimela sources "
-            f"({describe_sources()}). Check `boepie config get pipeline.sources`."
+            f"({describe_sources()}). Name a library to load in "
+            f"BOEPIE_PIPELINE_SOURCES, comma-separated."
         )
 
     if pattern:
@@ -90,7 +91,9 @@ def list_cabs(pattern: str | None = None) -> str:
 
 class GetCabDocsInput(BaseModel):
     cab_name: str = Field(
-        description="Cab name, e.g. 'wsclean', 'quartical', 'casa.bandpass'. See list_cabs for names."
+        description=(
+            "Cab name, e.g. 'wsclean', 'quartical', 'casa.bandpass'. See list_cabs for names."
+        )
     )
     params: list[str] | None = Field(
         default=None,
@@ -119,14 +122,10 @@ def get_cab_docs(input: GetCabDocsInput) -> str:
         schema = schema.model_copy(
             update={
                 "inputs": {
-                    name: param
-                    for name, param in schema.inputs.items()
-                    if name in params_set
+                    name: param for name, param in schema.inputs.items() if name in params_set
                 },
                 "outputs": {
-                    name: param
-                    for name, param in schema.outputs.items()
-                    if name in params_set
+                    name: param for name, param in schema.outputs.items() if name in params_set
                 },
             }
         )
@@ -135,9 +134,7 @@ def get_cab_docs(input: GetCabDocsInput) -> str:
 
 
 class GetCabSchemaInput(BaseModel):
-    cab_name: str = Field(
-        description="Cab name, e.g. 'wsclean', 'quartical', 'casa.bandpass'."
-    )
+    cab_name: str = Field(description="Cab name, e.g. 'wsclean', 'quartical', 'casa.bandpass'.")
     section: Literal["inputs", "outputs", "all"] = Field(
         default="all", description="Which section(s) to include."
     )
@@ -161,12 +158,8 @@ def get_cab_schema(input: GetCabSchemaInput) -> str:
     parts: list[str] = []
 
     if input.section in ("inputs", "all"):
-        required = [
-            (name, param) for name, param in schema.inputs.items() if param.required
-        ]
-        optional = [
-            (name, param) for name, param in schema.inputs.items() if not param.required
-        ]
+        required = [(name, param) for name, param in schema.inputs.items() if param.required]
+        optional = [(name, param) for name, param in schema.inputs.items() if not param.required]
 
         if required:
             parts.append(f"# {input.cab_name} inputs")
@@ -197,10 +190,7 @@ def get_cab_schema(input: GetCabSchemaInput) -> str:
         parts.append(f"# {input.cab_name} outputs")
         parts.append(
             write_csv(
-                [
-                    {"param": name, "dtype": param.dtype}
-                    for name, param in schema.outputs.items()
-                ],
+                [{"param": name, "dtype": param.dtype} for name, param in schema.outputs.items()],
                 ["param", "dtype"],
             )
         )
@@ -220,9 +210,7 @@ class CabParamSpec(BaseModel):
 
 class GetCabParamsInput(BaseModel):
     fields: list[
-        Literal[
-            "dtype", "info", "required", "default", "choices", "writable", "category"
-        ]
+        Literal["dtype", "info", "required", "default", "choices", "writable", "category"]
     ] = Field(
         default=[],
         description="Fields to return for every matched parameter. Empty means all fields.",
@@ -269,10 +257,8 @@ def get_cab_params(input: GetCabParamsInput) -> str:
         wsclean: {section: inputs, params: ["ms", "niter", "auto-threshold"]}
         casa.bandpass: {section: inputs, params: ["*"]}
     """
-    field_columns = [
-        f for f in _AVAILABLE_FIELDS if not input.fields or f in set(input.fields)
-    ]
-    columns = ["cab", "section", "param"] + field_columns
+    field_columns = [f for f in _AVAILABLE_FIELDS if not input.fields or f in set(input.fields)]
+    columns = ["cab", "section", "param", *field_columns]
 
     rows: list[dict[str, Any]] = []
     errors: list[str] = []

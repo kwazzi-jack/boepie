@@ -19,26 +19,17 @@ wheels/
 # Internal design notes - kept local to this working copy, not shipped or merged.
 /design/
 
-# Build artefact in *this* repo: `boepie knowledge apply` regenerates it from
-# src/boepie/knowledge/content/, which is the tracked source of truth. Says
-# nothing about user projects, where a .boepie/ bundle IS meant to be committed.
-/.boepie/
-
-# Source corpora. Reproducible upstream (scripts/docs_to_md.py) or from the PDF
-# pipeline, and published as built index assets on the release, so they are not
-# carried in git. See design/open-items.md for what that costs (corpus.bib).
-/stimela-corpus/
+# Sketches, one per unit of work: local working notes, never committed
+# (Brian, 2026-12-10). Backed up with design/ by design/backup.sh.
+/sketches/
 
 # Local data
 data/
 traces/
 logs/
 # Root-level stimela/cultcargo cab cache only - anchored so it does NOT match
-# the knowledge bundle's own cabs/ dirs (.boepie/cabs/, knowledge/content/cabs/).
+# the pack's own cabs/ directory (src/boepie/pack/content/cabs/).
 /cabs/
-
-# Built search indices (rebuilt from the corpus via `boepie index`)
-.index/
 
 # Stimela artefacts
 stimela.config.deps
@@ -61,18 +52,19 @@ image-sources.txt
 *.tar.gz
 *.zip
 
-# Stimela Files
+# Stimela Files. Recipe YAML is ignored only at the root, where scratch
+# recipes land; YAML below it (the pack, the CI workflow) is part of boepie.
 stimela.config.deps
 stimela.recipe.deps
-*.yml
+/*.yml
 
 # Agent Files
 GEMINI.md
 AGENTS.md
 CLAUDE.md
 
-# LaTeX
-*.bib
+# LaTeX, at the root only
+/*.bib
 
 # Dev-stuff
 GITCONV.md

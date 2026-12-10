@@ -120,8 +120,7 @@ def _run(
             command=args,
             stdout=_decoded(expired.stdout),
             stderr=(
-                f"Timed out after {timeout}s and was cancelled.\n"
-                + _decoded(expired.stderr)
+                f"Timed out after {timeout}s and was cancelled.\n" + _decoded(expired.stderr)
             ).strip(),
             returncode=_TIMEOUT_RETURNCODE,
         )
@@ -197,8 +196,12 @@ class CabSchema(BaseModel):
         """Compact, token-efficient representation for LLM consumption."""
         lines = [f"{self.name}: {self.info}" if self.info else self.name]
 
-        required_inputs = {param_name: param for param_name, param in self.inputs.items() if param.required}
-        optional_inputs = {param_name: param for param_name, param in self.inputs.items() if not param.required}
+        required_inputs = {
+            param_name: param for param_name, param in self.inputs.items() if param.required
+        }
+        optional_inputs = {
+            param_name: param for param_name, param in self.inputs.items() if not param.required
+        }
 
         if required_inputs:
             lines.append("\nRequired inputs:")
@@ -255,9 +258,7 @@ def _project_param(param: Parameter) -> CabParam:
     )
 
 
-def _project_params(
-    params: dict[str, Parameter], detail: DetailLevel
-) -> dict[str, CabParam]:
+def _project_params(params: dict[str, Parameter], detail: DetailLevel) -> dict[str, CabParam]:
     """Project a finalized parameter mapping, dropping anything above `detail`.
 
     Ordering is the schema's own, which follows the cab definition - a cab
@@ -304,9 +305,7 @@ def load_cab_schema(
     """
     resolved = config or loaded_config()
     if not resolved.has_cab(cab_name):
-        raise ValueError(
-            f"Unknown cab '{cab_name}'. Call list_cabs to see what is available."
-        )
+        raise ValueError(f"Unknown cab '{cab_name}'. Call list_cabs to see what is available.")
     cab = resolved.finalized_cab(cab_name)
     return CabSchema(
         name=cab_name,
