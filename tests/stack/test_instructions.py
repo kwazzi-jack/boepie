@@ -13,6 +13,7 @@ from pathlib import Path
 import pytest
 from fastmcp import Client
 
+from boepie.availability import MEASUREMENT_SET, RequiredPackage
 from boepie.instructions import instructions_for
 from boepie.kennis_pack import (
     PACK_ID,
@@ -22,6 +23,7 @@ from boepie.kennis_pack import (
     PackHeld,
     PackNotHeld,
 )
+from boepie.refusals import ImportFailed, PackageMissing, Refusal, refusal_text
 from boepie.server import create_server
 from tests.stack.test_server_surface import STIMELA_TOOLS
 from tests.test_kennis_pack import LISTING_WITH_THE_PACK, _fake_kennis
@@ -98,8 +100,38 @@ def test_with_the_pack_the_guides_are_placed_in_notes_under_its_id() -> None:
     but not where its guides are filed."""
     held = instructions_for(PackHeld("0.3.0"))
     assert "`notes`" in held
-    assert f"`{PACK_ID}`" in held
     assert "kennis context" not in held
+
+
+def test_with_the_pack_the_agent_is_told_to_search_the_guides_by_their_owner() -> None:
+    """kennis 0.15 filters by owner; the guides are owned by `pack:<id>`, and
+    the user's own notes may be filed in the same folder (concern #38)."""
+    held = instructions_for(PackHeld("0.3.0"))
+    assert f'owners=["pack:{PACK_ID}"]' in held
+
+
+REFUSALS: list[Refusal] = [
+    PackageMissing(
+        "get_ms_info", MEASUREMENT_SET, (RequiredPackage("casacore", "python-casacore"),), "/env"
+    ),
+    ImportFailed("get_ms_info", MEASUREMENT_SET, "boepie.pipeline.measurement_set", "boom", "/env"),
+]
+
+
+@pytest.mark.parametrize("holding", HOLDINGS, ids=lambda holding: type(holding).__name__)
+@pytest.mark.parametrize("refusal", REFUSALS, ids=lambda refusal: type(refusal).__name__)
+def test_the_block_names_the_words_every_refusal_opens_with(
+    holding: KennisHolding, refusal: Refusal
+) -> None:
+    """An agent told what a refusal looks like must be able to recognise one."""
+    quoted = re.findall(r'answers "([^"]+)"', instructions_for(holding))
+    assert quoted, "the block does not say how a refusal reads"
+    assert refusal_text(refusal).startswith(quoted[0])
+
+
+@pytest.mark.parametrize("holding", HOLDINGS, ids=lambda holding: type(holding).__name__)
+def test_every_case_points_to_the_runtime_status(holding: KennisHolding) -> None:
+    assert "get_runtime_status" in _named_identifiers(instructions_for(holding))
 
 
 @pytest.mark.parametrize("holding", HOLDINGS, ids=lambda holding: type(holding).__name__)
