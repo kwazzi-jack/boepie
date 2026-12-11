@@ -439,8 +439,8 @@ tests = ["tests/test_cli_setup.py::test_after_the_install_setup_names_the_sync_t
 [[injection]]
 label = "the held text says the guides are in context"
 file = "src/boepie/instructions.py"
-old = 'guides are in `notes`, filed under `{PACK_ID}`.'
-new = 'guides are in `context`, after `kennis context packs {PACK_ID}`.'
+old = 'guides are in `notes`: search them alone'
+new = 'guides are in `context`, after `kennis context packs {PACK_ID}`: search them alone'
 tests = ["tests/stack/test_instructions.py::test_with_the_pack_the_guides_are_placed_in_notes_under_its_id"]
 
 # --- CI/CD like kennis's (unit m0n) ------------------------------------------
@@ -630,3 +630,33 @@ file = "src/boepie/status.py"
 old = "return f\"{group.name} tools: available ({', '.join(name for name, _ in functions)})\""
 new = "return f\"{group.name} tools: available ({', '.join(group.tools[:1])})\""
 tests = ["tests/test_runtime_status.py::test_an_available_group_lists_its_tools"]
+
+# --- step2c0: the instructions name kennis's owners filter and the refusals
+
+[[injection]]
+label = "the held block drops the owners filter"
+file = "src/boepie/instructions.py"
+old = 'search them alone with `owners=["pack:{PACK_ID}"]`.'
+new = "they are filed under `{PACK_ID}`."
+tests = ["tests/stack/test_instructions.py::test_with_the_pack_the_agent_is_told_to_search_the_guides_by_their_owner"]
+
+[[injection]]
+label = "the block quotes a refusal opening the refusals do not use"
+file = "src/boepie/instructions.py"
+old = 'that answers "Unavailable here" cannot run'
+new = 'that answers "Not available" cannot run'
+tests = ["tests/stack/test_instructions.py::test_the_block_names_the_words_every_refusal_opens_with"]
+
+[[injection]]
+label = "a refusal stops opening with the words the block quotes"
+file = "src/boepie/refusals.py"
+old = 'f"Unavailable here: importing {module} failed'
+new = 'f"Cannot run here: importing {module} failed'
+tests = ["tests/stack/test_instructions.py::test_the_block_names_the_words_every_refusal_opens_with"]
+
+[[injection]]
+label = "the block stops naming get_runtime_status"
+file = "src/boepie/instructions.py"
+old = "`get_runtime_status` for the whole picture"
+new = "the status tool for the whole picture"
+tests = ["tests/stack/test_instructions.py::test_every_case_points_to_the_runtime_status"]

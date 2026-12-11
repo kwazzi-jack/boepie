@@ -39,7 +39,10 @@ Never guess a parameter name, type, default or choice: confirm it with \
 or a cab binary from a shell, do not read cab YAML out of an installed \
 library (`get_cab_docs` already resolves its inheritance and nesting), and \
 do not open a MeasurementSet with casacore yourself. Do not modify an \
-installed library. Never run a recipe that has not validated.
+installed library. Never run a recipe that has not validated. A tool \
+that answers "Unavailable here" cannot run in this environment: tell the \
+user what it names as missing and how to install it, call \
+`get_runtime_status` for the whole picture, and do not work around it.
 
 ## Building a recipe
 0. Prior art: `list_recipes` lists the recipes the installed libraries \
@@ -106,7 +109,7 @@ def _knowledge(holding: KennisHolding) -> str:
                 f"a recipe-language feature means, or why a method works, "
                 f"`search` kennis first. Parameter facts still come from the cab "
                 f"tools above: they are live, and kennis's copy is not. The "
-                f"guides are in `notes`, filed under `{PACK_ID}`."
+                f'guides are in `notes`: search them alone with `owners=["pack:{PACK_ID}"]`.'
             )
         case PackNotHeld():
             return (
