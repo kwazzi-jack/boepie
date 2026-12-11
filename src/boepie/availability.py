@@ -16,7 +16,9 @@ A global module: it imports neither `boepie.pipeline` nor the stack.
 from __future__ import annotations
 
 import importlib.util
+from collections.abc import Callable
 from dataclasses import dataclass
+from typing import Any
 
 
 @dataclass(frozen=True)
@@ -86,3 +88,28 @@ def missing_packages(group: ToolGroup) -> tuple[RequiredPackage, ...]:
         for package in group.packages
         if importlib.util.find_spec(package.import_name) is None
     )
+
+
+@dataclass(frozen=True)
+class GroupReady:
+    """Every package is present and the modules imported: the tools, by name."""
+
+    functions: tuple[tuple[str, Callable[..., Any]], ...]
+
+
+@dataclass(frozen=True)
+class GroupMissing:
+    """Packages the interpreter cannot import, so nothing was imported."""
+
+    missing: tuple[RequiredPackage, ...]
+
+
+@dataclass(frozen=True)
+class GroupBroken:
+    """The packages are present, but importing `module` raised `error`."""
+
+    module: str
+    error: str
+
+
+type GroupOutcome = GroupReady | GroupMissing | GroupBroken
