@@ -660,3 +660,97 @@ file = "src/boepie/instructions.py"
 old = "`get_runtime_status` for the whole picture"
 new = "the status tool for the whole picture"
 tests = ["tests/stack/test_instructions.py::test_every_case_points_to_the_runtime_status"]
+
+# --- step2c: the compatibility table (#41, #42)
+
+[[injection]]
+label = "an entry matches whatever the install source"
+file = "src/boepie/compatibility.py"
+old = "            and isinstance(package.source, FromIndex)\n"
+new = ""
+tests = ["tests/test_compatibility.py::test_the_forks_match_nothing_although_their_versions_are_the_released_ones"]
+
+[[injection]]
+label = "an entry matches whatever the version"
+file = "src/boepie/compatibility.py"
+old = "            and package.version in problem.versions\n"
+new = ""
+tests = ["tests/test_compatibility.py::test_a_version_outside_an_entry_matches_nothing"]
+
+[[injection]]
+label = "a git install is read as one from an index"
+file = "src/boepie/compatibility.py"
+old = '        return FromGit(url=url, commit=str(vcs_info.get("commit_id", "")))'
+new = "        return FromIndex()"
+tests = ["tests/test_compatibility.py::test_a_git_install_is_read_with_its_url_and_commit"]
+
+[[injection]]
+label = "a local directory install is not recognised"
+file = "src/boepie/compatibility.py"
+old = "    if isinstance(dir_info, dict):\n"
+new = "    if False:\n"
+tests = ["tests/test_compatibility.py::test_a_local_directory_install_is_read_as_one"]
+
+[[injection]]
+label = "the advice leaves out what retires the entry"
+file = "src/boepie/compatibility.py"
+old = '        f"Not needed once {match.problem.retired_when}."'
+new = '        f"."'
+tests = ["tests/test_compatibility.py::test_the_advice_names_the_package_its_source_the_fix_and_the_retirement"]
+
+[[injection]]
+label = "a matched group's tools are registered without the advice"
+file = "src/boepie/server.py"
+old = "            server.tool(_advised(function, advice) if advice else function)"
+new = "            server.tool(function)"
+tests = ["tests/test_compatibility.py::test_a_tool_whose_group_has_a_known_problem_still_answers_and_carries_the_advice"]
+
+[[injection]]
+label = "the advice goes to every group, not only the problem's"
+file = "src/boepie/server.py"
+old = "        advice = advice_text([match for match in matches if match.problem.group == group.name])"
+new = "        advice = advice_text(list(matches))"
+tests = ["tests/test_compatibility.py::test_a_tool_outside_the_problem_s_group_carries_no_advice"]
+
+[[injection]]
+label = "the advice replaces the tool's answer"
+file = "src/boepie/server.py"
+old = '        return f"{function(*args, **kwargs)}\n\n{advice}"'
+new = "        return advice"
+tests = ["tests/test_compatibility.py::test_a_tool_whose_group_has_a_known_problem_still_answers_and_carries_the_advice"]
+
+[[injection]]
+label = "the wrapper keeps the signature but drops the tool's description"
+file = "src/boepie/server.py"
+old = "    @functools.wraps(function)\n"
+new = "    @functools.wraps(function, assigned=(\"__module__\", \"__name__\", \"__qualname__\", \"__annotations__\", \"__type_params__\"))\n"
+tests = ["tests/stack/test_compatibility_with_stack.py::test_advised_stimela_tools_keep_their_parameters_and_answers"]
+
+[[injection]]
+label = "the stimela install command gives the released cult-cargo again"
+file = "src/boepie/availability.py"
+old = """        '"cult-cargo @ git+https://github.com/kwazzi-jack/cult-cargo.git'
+        '@875f3bc5ec998d1a179722e9cac42f63c95ffcf7"'"""
+new = """        "cult-cargo\""""
+tests = ["tests/test_compatibility.py::test_the_stimela_install_command_pins_the_forks_boepie_itself_uses"]
+
+[[injection]]
+label = "the report says no known problem whatever matched"
+file = "src/boepie/status.py"
+old = '        advice_text(matches) if matches else "no known problem",'
+new = '        "no known problem",'
+tests = ["tests/test_compatibility.py::test_the_status_report_lists_a_match_under_compatibility"]
+
+[[injection]]
+label = "the report drops each package's install source"
+file = "src/boepie/status.py"
+old = '    return f" ({source})" if source else ""'
+new = '    return ""'
+tests = ["tests/stack/test_runtime_status_with_stack.py::test_doctor_names_the_forks_this_environment_holds_and_finds_no_known_problem"]
+
+[[injection]]
+label = "a shared fix is printed once per match"
+file = "src/boepie/compatibility.py"
+old = "    fixes = dict.fromkeys(match.problem.fix for match in matches)\n"
+new = "    fixes = [match.problem.fix for match in matches]\n"
+tests = ["tests/test_compatibility.py::test_a_fix_shared_by_two_matches_is_given_once"]
