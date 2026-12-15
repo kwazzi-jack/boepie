@@ -844,3 +844,35 @@ file = "src/boepie/__init__.py"
 old = '    __version__ = version("boepie")'
 new = '    __version__ = "0.1.0"'
 tests = ["tests/test_readme.py::test_the_version_is_the_installed_distribution_s"]
+
+# --- issue templates
+
+[[injection]]
+label = "the feature form loses its screenshots field"
+file = ".github/ISSUE_TEMPLATE/feature_request.yml"
+old = "      label: Screenshots or examples"
+new = "      label: Examples"
+tests = ["tests/test_issue_templates.py::test_both_forms_take_screenshots"]
+
+[[injection]]
+label = "the bug form names a command boepie does not have"
+file = ".github/ISSUE_TEMPLATE/bug_report.yml"
+old = "The output of `boepie doctor` in the same environment"
+new = "The output of `boepie diagnose` in the same environment"
+tests = ["tests/test_issue_templates.py::test_every_command_a_form_names_exists"]
+
+[[injection]]
+label = "the bug form stops requiring the version"
+file = ".github/ISSUE_TEMPLATE/bug_report.yml"
+old = """      placeholder: boepie, version 0.2.0
+    validations:
+      required: true"""
+new = "      placeholder: boepie, version 0.2.0"
+tests = ["tests/test_issue_templates.py::test_the_bug_form_asks_for_the_version_and_the_runtime_report"]
+
+[[injection]]
+label = "two fields of the bug form share an id"
+file = ".github/ISSUE_TEMPLATE/bug_report.yml"
+old = "    id: anything-else"
+new = "    id: output"
+tests = ["tests/test_issue_templates.py::test_each_form_has_what_github_requires"]

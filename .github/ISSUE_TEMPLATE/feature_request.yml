@@ -1,0 +1,52 @@
+name: Feature request
+description: Something boepie does not do yet, or does in a way that gets in your way.
+labels: ["enhancement", "needs-triage"]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: What you are trying to do
+      description: |
+        The reduction task, and where boepie falls short of it today.
+        Describing the task rather than a solution leaves room for one that
+        fits boepie's design.
+    validations:
+      required: true
+
+  - type: textarea
+    id: proposal
+    attributes:
+      label: What you would like boepie to do
+      description: The behaviour you have in mind, if you have one. A new tool, a section of an existing tool's answer, a command.
+
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: What you do now instead
+      description: Any workaround you use, and what it costs you.
+
+  - type: textarea
+    id: screenshots
+    attributes:
+      label: Screenshots or examples
+      description: |
+        Screenshots, an example of the output you would want, or a small
+        recipe that shows the need. Paste or drag images into this box.
+
+  - type: dropdown
+    id: area
+    attributes:
+      label: Where it belongs
+      multiple: true
+      options:
+        - stimela cabs and recipes
+        - MeasurementSet inspection
+        - FITS images and cubes
+        - Setup and the runtime report (boepie setup, boepie doctor)
+        - The kennis pack
+        - Not sure
+
+  - type: textarea
+    id: anything-else
+    attributes:
+      label: Anything else
