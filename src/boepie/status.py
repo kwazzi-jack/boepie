@@ -27,10 +27,12 @@ from boepie.availability import (
 )
 from boepie.compatibility import (
     KNOWN_PROBLEMS,
+    InstalledVersion,
     ProblemMatch,
     advice_text,
     describe_source,
     installed_package,
+    prerelease_advice,
 )
 from boepie.kennis_pack import (
     PACK_ID,
@@ -114,7 +116,11 @@ def every_group_ready(assessed: AssessedGroups) -> bool:
 
 
 def status_report(
-    assessed: AssessedGroups, holding: KennisHolding, matches: Sequence[ProblemMatch]
+    assessed: AssessedGroups,
+    holding: KennisHolding,
+    matches: Sequence[ProblemMatch],
+    *,
+    prereleases: Sequence[InstalledVersion],
 ) -> str:
     """The report, as `# title` then `key: value` lines under unkeyed section names."""
     packages: list[RequiredPackage] = []
@@ -137,6 +143,9 @@ def status_report(
         "",
         "compatibility",
         advice_text(matches) if matches else "no known problem",
+        "",
+        "pre-releases",
+        prerelease_advice(prereleases),
         "",
         "knowledge",
         _kennis_line(holding),

@@ -17,17 +17,25 @@ from pathlib import Path
 import pytest
 from fastmcp import Client
 
-from boepie.availability import STIMELA, RequiredPackage, ToolGroup
+from boepie.availability import (
+    EXPECTED_PRERELEASES,
+    STIMELA,
+    TOOL_GROUPS,
+    RequiredPackage,
+    ToolGroup,
+)
 from boepie.compatibility import (
     KNOWN_PROBLEMS,
     FromDirectory,
     FromGit,
     FromIndex,
     InstalledPackage,
+    InstalledVersion,
     KnownProblem,
     advice_text,
     installed_package,
     matching_problems,
+    unexpected_prereleases,
 )
 from boepie.kennis_pack import KennisNotInstalled
 from boepie.server import create_server
@@ -171,7 +179,7 @@ def test_the_status_report_lists_a_match_under_compatibility() -> None:
     lookup = _lookup(InstalledPackage("cult-cargo", "0.3.0rc0", FromIndex()))
     matches = matching_problems(lookup)
 
-    report = status_report((), KennisNotInstalled(), matches)
+    report = status_report((), KennisNotInstalled(), matches, prereleases=())
 
     section = report.split("\ncompatibility\n", 1)[1]
     assert "cult-cargo 0.3.0rc0" in section
@@ -179,7 +187,7 @@ def test_the_status_report_lists_a_match_under_compatibility() -> None:
 
 
 def test_the_status_report_says_when_nothing_matched() -> None:
-    report = status_report((), KennisNotInstalled(), ())
+    report = status_report((), KennisNotInstalled(), (), prereleases=())
 
     assert "\ncompatibility\nno known problem" in report
 
@@ -261,3 +269,76 @@ def test_a_fix_shared_by_two_matches_is_given_once() -> None:
 
     assert text.count("Known problem:") == 2
     assert text.count(matches[0].problem.fix) == 1
+
+
+# ---------------------------------------------------------------------------
+# Pre-releases (GitHub #20)
+#
+# `--prerelease=allow` let uv lock pre-releases of unrelated packages
+# (numpy 2.6.0rc1 in one workspace), and a locked version persists after the
+# flag is gone. The explicit `>=2.2.0rc1` is enough for stimela.
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize("group", TOOL_GROUPS, ids=lambda group: group.name)
+def test_no_install_command_allows_every_pre_release(group: ToolGroup) -> None:
+    assert "--prerelease" not in group.install_command
+    assert "--prerelease" not in (ROOT / "README.md").read_text(encoding="utf-8")
+
+
+@pytest.mark.parametrize("distribution", sorted(EXPECTED_PRERELEASES))
+def test_each_expected_pre_release_is_one_an_install_command_asks_for(distribution: str) -> None:
+    assert f'"{distribution}' in STIMELA.install_command
+
+
+def test_a_pre_release_nobody_asked_for_is_reported() -> None:
+    installed = [
+        InstalledVersion("numpy", "2.6.0rc1"),
+        InstalledVersion("munch", "2.5.1.dev12"),
+        InstalledVersion("Scabha", "2.2.0rc4"),
+        InstalledVersion("cult_cargo", "0.3.0rc0"),
+        InstalledVersion("stimela", "2.2.0rc1"),
+        InstalledVersion("pydantic", "2.14.4"),
+        InstalledVersion("weird", "not a version"),
+    ]
+
+    assert unexpected_prereleases(installed) == [
+        InstalledVersion("munch", "2.5.1.dev12"),
+        InstalledVersion("numpy", "2.6.0rc1"),
+    ]
+
+
+def test_the_status_report_names_each_unexpected_pre_release_and_how_to_leave_it() -> None:
+    report = status_report(
+        (), KennisNotInstalled(), (), prereleases=[InstalledVersion("numpy", "2.6.0rc1")]
+    )
+
+    section = report.split("\npre-releases\n", 1)[1].split("\n\n", 1)[0]
+    assert "numpy: 2.6.0rc1" in section
+    assert "uv lock --upgrade-package numpy" in section
+    assert 'prerelease = "allow"' in section
+
+
+def test_the_status_report_says_when_there_is_no_unexpected_pre_release() -> None:
+    report = status_report((), KennisNotInstalled(), (), prereleases=())
+
+    assert "\npre-releases\nnone beyond those boepie's install commands ask for" in report
+
+
+async def test_the_status_tool_reports_the_pre_releases_of_its_own_environment(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    import boepie.compatibility
+
+    monkeypatch.setattr(
+        boepie.compatibility,
+        "_installed_versions",
+        lambda: [InstalledVersion("numpy", "2.6.0rc1"), InstalledVersion("click", "8.5.1")],
+    )
+    async with Client(create_server(groups=())) as client:
+        result = await client.call_tool("get_runtime_status", {})
+    text = "\n".join(str(getattr(block, "text", "")) for block in result.content)
+
+    section = text.split("\npre-releases\n", 1)[1]
+    assert section.startswith("numpy: 2.6.0rc1\n")
+    assert "click" not in section

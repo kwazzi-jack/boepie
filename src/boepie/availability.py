@@ -62,13 +62,16 @@ STIMELA = ToolGroup(
         RequiredPackage(import_name="scabha", distribution="scabha"),
     ),
     # Not `uv add stimela`: stable stimela 2.1.4 pins pydantic<2, which boepie
-    # cannot run beside, and the resolver only reaches 2.2.0rc1 when
-    # pre-releases are allowed. cult-cargo is where the cabs come from, and
-    # its released 0.3.0rc0 loads under no released scabha (#41), so both
-    # are the forks boepie's own `[tool.uv.sources]` pins; a test keeps the
-    # two equal. Drop the forks when compatibility.py retires its entries.
+    # cannot run beside. The specifier `>=2.2.0rc1` names a pre-release, and
+    # uv's default mode accepts a pre-release for a package whose specifier
+    # names one; `--prerelease=allow` would also lock pre-releases of every
+    # unrelated package, and a locked version stays after the flag is gone
+    # (GitHub #20). cult-cargo is where the cabs come from, and its released
+    # 0.3.0rc0 loads under no released scabha (#41), so both are the forks
+    # boepie's own `[tool.uv.sources]` pins; a test keeps the two equal.
+    # Drop the forks when compatibility.py retires its entries.
     install_command=(
-        'uv add --prerelease=allow "stimela>=2.2.0rc1" '
+        'uv add "stimela>=2.2.0rc1" '
         '"scabha @ git+https://github.com/kwazzi-jack/scabha.git'
         '@43af1f135b244a40dd52b7176c314f46a4535deb" '
         '"cult-cargo @ git+https://github.com/kwazzi-jack/cult-cargo.git'
@@ -88,6 +91,12 @@ MEASUREMENT_SET = ToolGroup(
 )
 
 TOOL_GROUPS: tuple[ToolGroup, ...] = (STIMELA, MEASUREMENT_SET)
+
+# The pre-releases an install command above asks for by name: every one of
+# them is a pre-release today (stimela 2.2.0rc1 and the two forks, which call
+# themselves 2.2.0rc4 and 0.3.0rc0). The runtime report lists any other
+# installed pre-release, since nothing boepie recommends brings one in.
+EXPECTED_PRERELEASES: frozenset[str] = frozenset({"stimela", "scabha", "cult-cargo"})
 
 
 def missing_packages(group: ToolGroup) -> tuple[RequiredPackage, ...]:
