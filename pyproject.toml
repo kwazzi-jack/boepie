@@ -1,6 +1,6 @@
 [project]
 name = "boepie"
-version = "0.2.0"
+version = "0.2.1"
 description = "An MCP server for radio interferometry data reduction: stimela cabs and recipes, and MeasurementSet inspection, served from the workspace's own environment."
 readme = "README.md"
 license = "GPL-3.0-or-later"
