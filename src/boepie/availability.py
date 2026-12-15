@@ -63,8 +63,17 @@ STIMELA = ToolGroup(
     ),
     # Not `uv add stimela`: stable stimela 2.1.4 pins pydantic<2, which boepie
     # cannot run beside, and the resolver only reaches 2.2.0rc1 when
-    # pre-releases are allowed. cult-cargo is where the cabs come from.
-    install_command='uv add --prerelease=allow "stimela>=2.2.0rc1" cult-cargo',
+    # pre-releases are allowed. cult-cargo is where the cabs come from, and
+    # its released 0.3.0rc0 loads under no released scabha (#41), so both
+    # are the forks boepie's own `[tool.uv.sources]` pins; a test keeps the
+    # two equal. Drop the forks when compatibility.py retires its entries.
+    install_command=(
+        'uv add --prerelease=allow "stimela>=2.2.0rc1" '
+        '"scabha @ git+https://github.com/kwazzi-jack/scabha.git'
+        '@43af1f135b244a40dd52b7176c314f46a4535deb" '
+        '"cult-cargo @ git+https://github.com/kwazzi-jack/cult-cargo.git'
+        '@875f3bc5ec998d1a179722e9cac42f63c95ffcf7"'
+    ),
 )
 
 MEASUREMENT_SET = ToolGroup(

@@ -8,6 +8,7 @@ one missing package disables only the tools that need it.
 
 from __future__ import annotations
 
+import functools
 import importlib
 import sys
 from collections.abc import Callable, Sequence
@@ -27,6 +28,7 @@ from boepie.availability import (
     ToolGroup,
     missing_packages,
 )
+from boepie.compatibility import ProblemMatch, advice_text, matching_problems
 from boepie.instructions import instructions_for
 from boepie.kennis_pack import read_kennis_holding
 from boepie.refusals import ImportFailed, PackageMissing, Refusal, refusal_text
@@ -90,16 +92,37 @@ def _refusal(tool: str, group: ToolGroup, outcome: GroupMissing | GroupBroken) -
             assert_never(outcome)
 
 
-def _register(server: FastMCP, group: ToolGroup, outcome: GroupOutcome) -> None:
+def _advised[**Parameters](
+    function: Callable[Parameters, object], advice: str
+) -> Callable[Parameters, str]:
+    """The tool, answering as before and then giving the advice.
+
+    `functools.wraps` keeps `__wrapped__`, so fastmcp reads the parameters
+    from the tool itself. Every tool function returns `str`.
+    """
+
+    @functools.wraps(function)
+    def advised(*args: Parameters.args, **kwargs: Parameters.kwargs) -> str:
+        return f"{function(*args, **kwargs)}\n\n{advice}"
+
+    return advised
+
+
+def _register(
+    server: FastMCP, group: ToolGroup, outcome: GroupOutcome, matches: Sequence[ProblemMatch]
+) -> None:
     if isinstance(outcome, GroupReady):
+        advice = advice_text([match for match in matches if match.problem.group == group.name])
         for _, function in outcome.functions:
-            server.tool(function)
+            server.tool(_advised(function, advice) if advice else function)
         return
     for tool in group.tools:
         server.add_tool(_unavailable(_refusal(tool, group, outcome)))
 
 
-def create_server(groups: Sequence[ToolGroup] = TOOL_GROUPS) -> FastMCP:
+def create_server(
+    groups: Sequence[ToolGroup] = TOOL_GROUPS, matches: Sequence[ProblemMatch] | None = None
+) -> FastMCP:
     """The server, with its instructions read from what kennis holds now.
 
     Read once, here, rather than per call: a client reads `instructions`
@@ -109,8 +132,9 @@ def create_server(groups: Sequence[ToolGroup] = TOOL_GROUPS) -> FastMCP:
     holding = read_kennis_holding()
     server = FastMCP("boepie", instructions=instructions_for(holding))
     assessed = tuple((group, assess_group(group)) for group in groups)
+    known = matching_problems() if matches is None else tuple(matches)
     for group, outcome in assessed:
-        _register(server, group, outcome)
+        _register(server, group, outcome, known)
 
     def get_runtime_status() -> str:
         """Report the environment boepie runs in and which of its tools can answer.
@@ -122,7 +146,7 @@ def create_server(groups: Sequence[ToolGroup] = TOOL_GROUPS) -> FastMCP:
         Call it when a tool answers "Unavailable here", or before relying on
         a tool in an environment you have not checked.
         """
-        return status_report(assessed, holding)
+        return status_report(assessed, holding, known)
 
     server.tool(get_runtime_status)
     return server

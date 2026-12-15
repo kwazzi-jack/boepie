@@ -25,6 +25,13 @@ from boepie.availability import (
     RequiredPackage,
     ToolGroup,
 )
+from boepie.compatibility import (
+    KNOWN_PROBLEMS,
+    ProblemMatch,
+    advice_text,
+    describe_source,
+    installed_package,
+)
 from boepie.kennis_pack import (
     PACK_ID,
     KennisCannotAnswer,
@@ -44,10 +51,27 @@ def _package_line(package: RequiredPackage) -> str:
         metadata_version = None
     importable = importlib.util.find_spec(package.import_name) is not None
     if importable:
-        return f"{package.distribution}: {metadata_version or 'installed, version unknown'}"
+        return f"{package.distribution}: {metadata_version or 'installed, version unknown'}" + (
+            _source_suffix(package.distribution)
+        )
     if metadata_version is None:
         return f"{package.distribution}: not installed"
     return f"{package.distribution}: cannot be imported, although metadata names {metadata_version}"
+
+
+def _source_suffix(distribution: str) -> str:
+    """` (git <url> at <commit>)` for anything not from a package index (#42)."""
+    installed = installed_package(distribution)
+    source = describe_source(installed.source) if installed is not None else ""
+    return f" ({source})" if source else ""
+
+
+def _library_line(distribution: str) -> str:
+    """A distribution the table describes but no group imports, such as cult-cargo."""
+    installed = installed_package(distribution)
+    if installed is None:
+        return f"{distribution}: not installed"
+    return f"{distribution}: {installed.version}{_source_suffix(distribution)}"
 
 
 def _group_line(group: ToolGroup, outcome: GroupOutcome) -> str:
@@ -89,11 +113,15 @@ def every_group_ready(assessed: AssessedGroups) -> bool:
     return all(isinstance(outcome, GroupReady) for _, outcome in assessed)
 
 
-def status_report(assessed: AssessedGroups, holding: KennisHolding) -> str:
+def status_report(
+    assessed: AssessedGroups, holding: KennisHolding, matches: Sequence[ProblemMatch]
+) -> str:
     """The report, as `# title` then `key: value` lines under unkeyed section names."""
     packages: list[RequiredPackage] = []
     for group, _ in assessed:
         packages.extend(package for package in group.packages if package not in packages)
+    imported = {package.distribution for package in packages}
+    libraries = sorted({problem.distribution for problem in KNOWN_PROBLEMS if assessed} - imported)
     lines = [
         "# boepie runtime",
         f"boepie: {__version__}",
@@ -102,9 +130,13 @@ def status_report(assessed: AssessedGroups, holding: KennisHolding) -> str:
         "",
         "packages",
         *(_package_line(package) for package in packages),
+        *(_library_line(distribution) for distribution in libraries),
         "",
         "tool groups",
         *(_group_line(group, outcome) for group, outcome in assessed),
+        "",
+        "compatibility",
+        advice_text(matches) if matches else "no known problem",
         "",
         "knowledge",
         _kennis_line(holding),
