@@ -284,7 +284,7 @@ class MSInfo(BaseModel):
     has_model_data: Annotated[bool, Field(default=False)]
     available_data_columns: Annotated[list[str], Field(default_factory=list)]
     nonzero_data_columns: Annotated[list[str], Field(default_factory=list)]
-    data_column_info: Annotated[list[dict[str, Any]], Field(default_factory=list)]
+    data_column_info: Annotated[list[str], Field(default_factory=list)]
     main_table_columns: Annotated[list[str], Field(default_factory=list)]
 
     # === Data quality ===
