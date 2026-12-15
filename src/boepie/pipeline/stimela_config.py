@@ -66,8 +66,10 @@ Six things about driving that chain in-process rather than from the CLI:
 
 from __future__ import annotations
 
+import ast
 import copy
 import importlib.metadata
+import json
 import logging
 import sys
 from collections.abc import Sequence
@@ -175,6 +177,10 @@ def discover_installed_sources() -> list[str]:
     same venv. Scanning distribution metadata costs about 0.2s and, unlike
     importing every candidate, cannot execute a third party's import side
     effects.
+
+    A distribution installed editable records no package files, so for one
+    the fingerprints are looked for on disk, in the directories its `.pth`
+    or setuptools finder points at (#44).
     """
     specs: set[str] = set()
     for distribution in importlib.metadata.distributions():
@@ -190,7 +196,128 @@ def discover_installed_sources() -> list[str]:
                 and parts[-1].endswith(_YAML_SUFFIXES)
             ):
                 specs.add(f"{parts[0]}.{_RECIPES_SUBPACKAGE}::")
+        if _is_editable(distribution):
+            for package, directory in _editable_package_directories(distribution):
+                specs |= _fingerprints_on_disk(package, directory)
     return sorted(specs)
+
+
+def _is_editable(distribution: importlib.metadata.Distribution) -> bool:
+    """Whether the installer recorded this distribution as editable (PEP 660/610).
+
+    Only an editable install's `.pth` file is a statement about where its
+    own packages are; an ordinary distribution's `.pth` can point anywhere.
+    """
+    try:
+        record = json.loads(distribution.read_text("direct_url.json") or "{}")
+    except json.JSONDecodeError:
+        return False
+    dir_info = record.get("dir_info") if isinstance(record, dict) else None
+    return isinstance(dir_info, dict) and dir_info.get("editable") is True
+
+
+def _editable_package_directories(
+    distribution: importlib.metadata.Distribution,
+) -> list[tuple[str, Path]]:
+    """Each package an editable install points at, with its directory.
+
+    An editable install copies no package files, so its RECORD lists only
+    the file that points Python at the checkout. Two forms, both measured
+    on 2026-12-15 with uv 0.13.9 (#44):
+    - a `.pth` holding a directory (hatchling, uv_build, setuptools with a
+      `src/` layout): each child of it with an `__init__.py` is a package;
+    - a setuptools finder module, for a flat layout, whose `MAPPING`
+      literal maps each package name to its directory. It is read with
+      `ast`, never imported, so discovery still runs no third-party code.
+    """
+    packages: list[tuple[str, Path]] = []
+    for entry in distribution.files or []:
+        name = PurePosixPath(str(entry)).name
+        location = Path(str(distribution.locate_file(entry)))
+        if name.endswith(".pth"):
+            for directory in _pth_directories(location):
+                packages.extend(
+                    (child.name, child)
+                    for child in _child_directories(directory)
+                    if (child / "__init__.py").is_file()
+                )
+        elif name.startswith("__editable___") and name.endswith("_finder.py"):
+            packages.extend(
+                (package, Path(path)) for package, path in _finder_mapping(location).items()
+            )
+    return packages
+
+
+def _pth_directories(pth_file: Path) -> list[Path]:
+    """The directories a `.pth` file adds to `sys.path`.
+
+    A line that `site` would execute (`import ...`) names no directory, so
+    the existence check below drops it, along with a path that has gone.
+    """
+    try:
+        lines = pth_file.read_text(encoding="utf-8").splitlines()
+    except (OSError, UnicodeDecodeError):
+        return []
+    directories: list[Path] = []
+    for line in lines:
+        text = line.strip()
+        if not text or text.startswith("#"):
+            continue
+        directory = Path(text) if Path(text).is_absolute() else pth_file.parent / text
+        if directory.is_dir():
+            directories.append(directory)
+    return directories
+
+
+def _child_directories(directory: Path) -> list[Path]:
+    try:
+        return sorted(child for child in directory.iterdir() if child.is_dir())
+    except OSError:
+        return []
+
+
+def _finder_mapping(finder_file: Path) -> dict[str, str]:
+    """The `MAPPING` literal of a setuptools editable finder, or nothing."""
+    try:
+        module = ast.parse(finder_file.read_text(encoding="utf-8"))
+    except (OSError, UnicodeDecodeError, SyntaxError):
+        return {}
+    for statement in module.body:
+        if isinstance(statement, ast.AnnAssign):
+            targets: list[ast.expr] = [statement.target]
+            value = statement.value
+        elif isinstance(statement, ast.Assign):
+            targets, value = list(statement.targets), statement.value
+        else:
+            continue
+        if value is None or not any(
+            isinstance(target, ast.Name) and target.id == "MAPPING" for target in targets
+        ):
+            continue
+        try:
+            mapping = ast.literal_eval(value)
+        except (ValueError, SyntaxError):
+            return {}
+        if isinstance(mapping, dict):
+            return {
+                str(package): str(path)
+                for package, path in mapping.items()
+                if isinstance(package, str) and isinstance(path, str)
+            }
+    return {}
+
+
+def _fingerprints_on_disk(package: str, directory: Path) -> set[str]:
+    """The two fingerprints, read from a package directory rather than a RECORD."""
+    specs: set[str] = set()
+    if (directory / _PACKAGE_MANIFEST).is_file():
+        specs.add(f"{package}::")
+    recipes = directory / _RECIPES_SUBPACKAGE
+    if recipes.is_dir() and any(
+        path.name.endswith(_YAML_SUFFIXES) for path in recipes.rglob("*") if path.is_file()
+    ):
+        specs.add(f"{package}.{_RECIPES_SUBPACKAGE}::")
+    return specs
 
 
 def configured_sources() -> list[str]:
@@ -563,6 +690,12 @@ class LoadedConfig:
         # mapping has no `name` of its own, and `Recipe` requires one.
         if not section.get("name"):
             section.name = name
+        # stimela resolves a step's cab through the global `stimela.CONFIG`,
+        # not through anything passed here. A per-call source lives only in
+        # this object's copy, so the copy must be the global while the
+        # recipe is finalized, or a cab its includes define is "unknown" (#45).
+        previous = stimela.CONFIG
+        stimela.CONFIG = self.config
         try:
             recipe = Recipe(**section)
             recipe.finalize(fqname=name)
@@ -570,6 +703,8 @@ class LoadedConfig:
             raise StimelaConfigError(
                 f"recipe '{name}' has a definition stimela rejects: {_first_line(error)}"
             ) from error
+        finally:
+            stimela.CONFIG = previous
         return recipe
 
 

@@ -243,6 +243,86 @@ def test_discovery_does_not_import_the_packages_it_finds(
     assert "boepieimportcanary" not in sys.modules
 
 
+def _install_editable_library(root: Path, package: str, style: str, editable: bool = True) -> Path:
+    """Lay out a library installed editable, the way installers record one.
+
+    An editable install copies nothing: its RECORD lists only the file that
+    points Python at the checkout. Measured on 2026-12-15 with uv 0.13.9:
+    hatchling, uv_build and a setuptools `src/` layout write a `.pth` file
+    holding the source directory (`style="pth"`); a setuptools flat layout
+    writes an import line and a finder module whose `MAPPING` names each
+    package's directory (`style="finder"`). Returns the site directory,
+    which the caller puts on `sys.path`.
+    """
+    checkout = root / "checkout" / "src"
+    recipes = checkout / package / "recipes"
+    recipes.mkdir(parents=True)
+    (checkout / package / "__init__.py").write_text(
+        "raise AssertionError('discovery imported this package')\n"
+    )
+    (recipes / "__init__.py").touch()
+    (recipes / "tron.yml").write_text('tron:\n  info: "TRON recipe"\n')
+
+    site = root / "site"
+    dist_info = site / f"{package}-0.1.0.dist-info"
+    dist_info.mkdir(parents=True)
+    (dist_info / "METADATA").write_text(f"Metadata-Version: 2.1\nName: {package}\nVersion: 0.1.0\n")
+    if style == "pth":
+        pointer = f"_editable_impl_{package}.pth"
+        (site / pointer).write_text(f"{checkout}\n")
+        recorded = [pointer]
+    else:
+        finder = f"__editable___{package}_0_1_0_finder"
+        pointer = f"__editable__.{package}-0.1.0.pth"
+        (site / pointer).write_text(f"import {finder}; {finder}.install()\n")
+        (site / f"{finder}.py").write_text(
+            "import sys\n"
+            f"MAPPING: dict[str, str] = {{'{package}': '{checkout / package}'}}\n"
+            "NAMESPACES: dict[str, list[str]] = {}\n"
+        )
+        recorded = [pointer, f"{finder}.py"]
+    (dist_info / "RECORD").write_text("".join(f"{name},,\n" for name in recorded))
+    if editable:
+        (dist_info / "direct_url.json").write_text(
+            f'{{"url": "file://{checkout.parent}", "dir_info": {{"editable": true}}}}'
+        )
+    return site
+
+
+def test_discovery_finds_a_library_installed_editable_through_a_pth_path(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+):
+    """hatchling, uv_build and setuptools' src layout: the .pth holds a path (#44)."""
+    site = _install_editable_library(tmp_path, "boepieeditablepth", style="pth")
+    monkeypatch.syspath_prepend(str(site))
+
+    assert "boepieeditablepth.recipes::" in discover_installed_sources()
+    assert "boepieeditablepth" not in sys.modules
+
+
+def test_discovery_finds_a_library_installed_editable_through_a_finder(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+):
+    """setuptools' flat layout: the finder module's MAPPING names the package (#44)."""
+    site = _install_editable_library(tmp_path, "boepieeditablefinder", style="finder")
+    monkeypatch.syspath_prepend(str(site))
+
+    assert "boepieeditablefinder.recipes::" in discover_installed_sources()
+    assert "boepieeditablefinder" not in sys.modules
+    assert not any(name.startswith("__editable___") for name in sys.modules)
+
+
+def test_discovery_does_not_follow_a_pth_of_a_distribution_not_installed_editable(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+):
+    """A .pth from an ordinary install can point anywhere; only an editable
+    install's .pth is a statement about where its own packages are."""
+    site = _install_editable_library(tmp_path, "boepienoteditable", style="pth", editable=False)
+    monkeypatch.syspath_prepend(str(site))
+
+    assert "boepienoteditable.recipes::" not in discover_installed_sources()
+
+
 def test_discovery_can_be_switched_off(monkeypatch: pytest.MonkeyPatch):
     """The off switch is for pinning what an agent can see across runs."""
     monkeypatch.setattr(stimela_config_module, "PIPELINE_DISCOVER", False)
