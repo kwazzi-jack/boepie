@@ -1,3 +1,27 @@
+## v0.2.1 (2026-12-15)
+
+### Fixed
+
+- **Libraries installed editable are found.** A stimela library installed with `uv add --editable`, `uv pip install -e`, or as the workspace project's own package, was invisible to `list_cabs` and `list_recipes`: its installed file list names only a `.pth` file. Discovery now follows the directories that `.pth` file, or setuptools' editable finder, points at. No `BOEPIE_PIPELINE_SOURCES` entry is needed for it.
+- **A recipe given through `source` is documented against its own includes.** `get_recipe_docs(source=...)` answered "unknown cab" for a step whose cab is defined in a file the recipe `_include`s; stimela checked the steps against the configuration without that file.
+- **The stimela install command no longer admits every pre-release.** The command printed by refusals, `boepie doctor` and the README dropped `--prerelease=allow`, which also locked pre-releases of munch, omegaconf and pyparsing. The runtime report now has a `pre-releases` section naming any installed pre-release other than stimela, scabha and cult-cargo, with the command that returns them to releases.
+- **`run_recipe` answers no longer carry about 1000 spaces before each line of stimela's profiling table.** A one-step run's answer went from 9533 to 2079 characters.
+
+### Added
+
+- Bug report and feature request forms for GitHub issues.
+
+### Known problem
+
+- **No recipe runs on Python 3.14** with stimela 2.2.0rc1: it calls `asyncio.get_event_loop()`, which Python 3.14 refuses when no event loop exists. Listing, documentation and validation work. stimela has fixed it (caracal-pipeline/stimela #620) but not released the fix. Use Python 3.12 or 3.13 in a workspace that runs recipes.
+
+### Commits
+
+- chore(github): add bug report and feature request issue forms (#19)
+- fix(stimela): discover libraries installed editable and document recipes against their own includes (#21)
+- fix(runtime): stop allowing every pre-release in the stimela install command and report unexpected pre-releases (#29)
+- fix(stimela): remove the centring padding from the profiling table in run answers (#30)
+
 ## v0.2.0 (2026-12-15)
 
 The rebuild: boepie is an MCP server for radio interferometry data
