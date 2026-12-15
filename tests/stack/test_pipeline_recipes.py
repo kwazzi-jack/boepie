@@ -188,3 +188,76 @@ def test_raw_does_not_re_serialise_the_resolved_config(recipe_file: str):
     )
     assert "dynamic_schema: null" not in output
     assert "assign_based_on" not in output
+
+
+# ---------------------------------------------------------------------------
+# A recipe whose step cab comes from a file the recipe includes (#45)
+#
+# The per-call source is layered onto a copy of the configuration; the cab
+# exists only in that copy. Finalizing the recipe against the global
+# configuration reported "unknown cab" for a recipe that is fine.
+# ---------------------------------------------------------------------------
+
+INCLUDED_CABS_YAML = """\
+cabs:
+  boepie-included-echo:
+    info: "A cab only the included file defines"
+    command: echo
+    inputs:
+      message:
+        dtype: str
+        required: true
+"""
+
+INCLUDING_RECIPE_YAML = """\
+_include:
+  - boepie-included-cabs.yml
+
+uses_an_included_cab:
+  info: "A recipe whose step uses a cab from its own include"
+  inputs:
+    message:
+      dtype: str
+      default: hello
+  steps:
+    say:
+      cab: boepie-included-echo
+      params:
+        message: =recipe.message
+"""
+
+
+@pytest.fixture
+def including_recipe_file(tmp_path: Path) -> str:
+    (tmp_path / "boepie-included-cabs.yml").write_text(INCLUDED_CABS_YAML)
+    path = tmp_path / "including.yml"
+    path.write_text(INCLUDING_RECIPE_YAML)
+    return str(path)
+
+
+def test_get_recipe_docs_finalizes_a_recipe_against_its_own_includes(
+    including_recipe_file: str,
+):
+    output = get_recipe_docs(
+        GetRecipeDocsInput(recipe_name="uses_an_included_cab", source=including_recipe_file)
+    )
+    assert not output.startswith("Error"), output
+    assert "1. say (cab: boepie-included-echo)" in output
+
+
+def test_documenting_a_layered_recipe_leaves_the_global_config_as_it_was(
+    including_recipe_file: str,
+):
+    import stimela
+
+    from boepie.pipeline.stimela_config import loaded_config
+
+    # The first load sets the global to the base config on purpose; what
+    # must not change is the global once that has happened.
+    loaded_config()
+    before = stimela.CONFIG
+    get_recipe_docs(
+        GetRecipeDocsInput(recipe_name="uses_an_included_cab", source=including_recipe_file)
+    )
+    assert stimela.CONFIG is before
+    assert "boepie-included-echo" not in stimela.CONFIG.get("cabs", {})

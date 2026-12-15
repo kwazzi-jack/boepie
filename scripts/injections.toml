@@ -844,3 +844,50 @@ file = "src/boepie/__init__.py"
 old = '    __version__ = version("boepie")'
 new = '    __version__ = "0.1.0"'
 tests = ["tests/test_readme.py::test_the_version_is_the_installed_distribution_s"]
+
+# --- fix44-45: editable libraries
+
+[[injection]]
+label = "every distribution is treated as editable"
+file = "src/boepie/pipeline/stimela_config.py"
+old = '''    return isinstance(dir_info, dict) and dir_info.get("editable") is True'''
+new = '''    return True'''
+tests = ["tests/stack/test_pipeline_stimela_config.py::test_discovery_does_not_follow_a_pth_of_a_distribution_not_installed_editable"]
+
+[[injection]]
+label = "an editable install's .pth path is not followed"
+file = "src/boepie/pipeline/stimela_config.py"
+old = '''        if name.endswith(".pth"):'''
+new = '''        if name.endswith(".pth-never"):'''
+tests = ["tests/stack/test_pipeline_stimela_config.py::test_discovery_finds_a_library_installed_editable_through_a_pth_path"]
+
+[[injection]]
+label = "a setuptools editable finder is not read"
+file = "src/boepie/pipeline/stimela_config.py"
+old = '''        elif name.startswith("__editable___") and name.endswith("_finder.py"):'''
+new = '''        elif name.startswith("__never___") and name.endswith("_finder.py"):'''
+tests = ["tests/stack/test_pipeline_stimela_config.py::test_discovery_finds_a_library_installed_editable_through_a_finder"]
+
+[[injection]]
+label = "the finder's annotated MAPPING is not recognised"
+file = "src/boepie/pipeline/stimela_config.py"
+old = '''        if isinstance(statement, ast.AnnAssign):'''
+new = '''        if False and isinstance(statement, ast.AnnAssign):'''
+tests = ["tests/stack/test_pipeline_stimela_config.py::test_discovery_finds_a_library_installed_editable_through_a_finder"]
+
+[[injection]]
+label = "a layered recipe is finalized against the global config"
+file = "src/boepie/pipeline/stimela_config.py"
+old = '''        stimela.CONFIG = self.config
+'''
+new = ""
+tests = ["tests/stack/test_pipeline_recipes.py::test_get_recipe_docs_finalizes_a_recipe_against_its_own_includes"]
+
+[[injection]]
+label = "the global config is not restored after finalizing a recipe"
+file = "src/boepie/pipeline/stimela_config.py"
+old = '''        finally:
+            stimela.CONFIG = previous
+        return recipe'''
+new = '''        return recipe'''
+tests = ["tests/stack/test_pipeline_recipes.py::test_documenting_a_layered_recipe_leaves_the_global_config_as_it_was"]
