@@ -42,3 +42,10 @@ async def test_the_server_reports_boepie_s_version_not_fastmcp_s() -> None:
         version = server_info.version
 
     assert version == __version__
+
+
+def test_the_version_is_the_installed_distribution_s() -> None:
+    """A version written in the source stays behind when `cz bump` raises pyproject's."""
+    from importlib.metadata import version
+
+    assert __version__ == version("boepie")
