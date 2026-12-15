@@ -1,0 +1,96 @@
+name: Bug report
+description: boepie gave a wrong or misleading answer, failed, or refused something it should have done.
+labels: ["bug", "needs-triage"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thank you for reporting this. boepie's output can include paths
+        under your home folder, MeasurementSet names, and the names of the
+        stimela libraries installed in your workspace. Please remove
+        anything you would rather not publish, in particular anything about
+        unpublished libraries, before submitting.
+
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened
+      description: What boepie did, and what you expected it to do instead.
+    validations:
+      required: true
+
+  - type: textarea
+    id: reproduce
+    attributes:
+      label: How to reproduce it
+      description: |
+        The steps in order. If an agent was involved, give what you asked
+        it and the boepie tool it called with its arguments (for example
+        `get_recipe_docs` with `recipe_name="..."`). For a command, give the
+        command line.
+      placeholder: |
+        1. Asked the agent: "document the mkdynspec recipe"
+        2. It called get_recipe_docs(recipe_name="mkdynspec")
+    validations:
+      required: true
+
+  - type: textarea
+    id: output
+    attributes:
+      label: Output
+      description: The tool's full answer, or the command's full output including any error.
+      render: text
+
+  - type: textarea
+    id: screenshots
+    attributes:
+      label: Screenshots
+      description: |
+        Screenshots of the agent's conversation or of anything visual.
+        Paste or drag images into this box.
+
+  - type: input
+    id: version
+    attributes:
+      label: boepie version
+      description: The output of `boepie --version`, run in the workspace's environment (for example `uv run boepie --version`).
+      placeholder: boepie, version 0.2.0
+    validations:
+      required: true
+
+  - type: textarea
+    id: doctor
+    attributes:
+      label: Runtime report
+      description: |
+        The output of `boepie doctor` in the same environment: the Python
+        interpreter, each package with its version and where it was
+        installed from, which tool groups are available, and any known
+        compatibility problem.
+      render: text
+
+  - type: dropdown
+    id: install
+    attributes:
+      label: How boepie was installed
+      options:
+        - From PyPI into the workspace (uv add boepie)
+        - From the main branch (uv add git+https://github.com/kwazzi-jack/boepie)
+        - From a clone of the repository
+        - Other (say below)
+
+  - type: dropdown
+    id: client
+    attributes:
+      label: Where you saw it
+      multiple: true
+      options:
+        - An agent through the MCP server (boepie serve)
+        - The command line (boepie setup, boepie doctor, ...)
+        - Not sure
+
+  - type: textarea
+    id: anything-else
+    attributes:
+      label: Anything else
+      description: The operating system, the agent and its version, the boepie entry of `.mcp.json`, or anything you think is relevant.

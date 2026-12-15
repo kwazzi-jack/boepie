@@ -1,0 +1,8 @@
+blank_issues_enabled: true
+contact_links:
+  - name: README
+    url: https://github.com/kwazzi-jack/boepie#readme
+    about: How to install boepie, set up a workspace, and what each tool does.
+  - name: Releases
+    url: https://github.com/kwazzi-jack/boepie/releases
+    about: What changed in each version, to check whether a problem is already fixed.
