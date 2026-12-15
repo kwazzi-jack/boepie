@@ -754,3 +754,40 @@ file = "src/boepie/compatibility.py"
 old = "    fixes = dict.fromkeys(match.problem.fix for match in matches)\n"
 new = "    fixes = [match.problem.fix for match in matches]\n"
 tests = ["tests/test_compatibility.py::test_a_fix_shared_by_two_matches_is_given_once"]
+
+# --- docs-readme: the README, the help text, the server version, the pack's files
+
+[[injection]]
+label = "the server reports fastmcp's version"
+file = "src/boepie/server.py"
+old = 'server = FastMCP("boepie", instructions=instructions_for(holding), version=__version__)'
+new = 'server = FastMCP("boepie", instructions=instructions_for(holding))'
+tests = ["tests/test_readme.py::test_the_server_reports_boepie_s_version_not_fastmcp_s"]
+
+[[injection]]
+label = "the help describes boepie as it was before the rebuild"
+file = "src/boepie/cli.py"
+old = '    """boepie - an MCP server for radio interferometry data reduction."""'
+new = '    """Boepie - MCP server for AI-assisted stimela pipeline creation."""'
+tests = ["tests/test_readme.py::test_the_help_says_what_boepie_is_now"]
+
+[[injection]]
+label = "the README leaves out a tool"
+file = "README.md"
+old = "| `get_runtime_status` | the same report as `boepie doctor` |\n"
+new = ""
+tests = ["tests/test_readme.py::test_the_readme_names_every_tool"]
+
+[[injection]]
+label = "the README leaves out a command"
+file = "README.md"
+old = "`boepie serve` starts the server on stdio"
+new = "The server starts on stdio"
+tests = ["tests/test_readme.py::test_the_readme_names_every_command"]
+
+[[injection]]
+label = "a file under the pack's content is passed over by its patterns"
+file = "src/boepie/pack/radio-data-reduction.ken.yml"
+old = '          "index.md",'
+new = ""
+tests = ["tests/test_pack.py::test_every_file_under_content_is_a_guide_the_pack_ships_or_excludes"]

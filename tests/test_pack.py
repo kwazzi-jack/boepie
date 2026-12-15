@@ -133,3 +133,22 @@ def test_every_paper_says_what_it_is_before_it_is_fetched() -> None:
         if not (entry.get("title") and entry.get("year") and entry.get("authors"))
     ]
     assert incomplete == []
+
+
+def _matches(pattern: str, relative: str) -> bool:
+    """kennis's include and exclude globs: `**/` is zero or more folders, `*` stays in one."""
+    expression = re.escape(pattern).replace(r"\*\*/", "(?:[^/]+/)*").replace(r"\*", "[^/]*")
+    return re.fullmatch(expression, relative) is not None
+
+
+def test_every_file_under_content_is_a_guide_the_pack_ships_or_excludes() -> None:
+    """A file the pack's patterns pass over still ships in the wheel, read by nothing."""
+    (notes,) = yaml.safe_load(PACK_FILE.read_text())["corpus"]["notes"]
+    content = PACK_DIRECTORY / notes["source"]
+    for path in content.rglob("*"):
+        if not path.is_file():
+            continue
+        relative = path.relative_to(content).as_posix()
+        included = any(_matches(pattern, relative) for pattern in notes["include"])
+        excluded = any(_matches(pattern, relative) for pattern in notes.get("exclude", []))
+        assert included or excluded, f"{relative} is in the wheel but not in the pack"
