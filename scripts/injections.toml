@@ -923,3 +923,22 @@ file = ".github/ISSUE_TEMPLATE/bug_report.yml"
 old = "    id: anything-else"
 new = "    id: output"
 tests = ["tests/test_issue_templates.py::test_each_form_has_what_github_requires"]
+
+# --- GitHub #28: centring padding
+
+[[injection]]
+label = "centred table lines keep their padding"
+file = "src/boepie/pipeline/recipe.py"
+old = "        margin = min(_indentation(line) for line in lines[index:end])"
+new = "        margin = 0"
+tests = [
+    "tests/stack/test_pipeline_tools.py::test_a_centred_block_is_moved_to_the_left_margin_keeping_its_alignment",
+    "tests/stack/test_pipeline_tools.py::test_a_real_run_answers_without_centring_padding",
+]
+
+[[injection]]
+label = "an ordinary indented log line is taken for centring padding"
+file = "src/boepie/pipeline/recipe.py"
+old = "_CENTRING_PADDING = 100"
+new = "_CENTRING_PADDING = 4"
+tests = ["tests/stack/test_pipeline_tools.py::test_a_centred_block_is_moved_to_the_left_margin_keeping_its_alignment"]

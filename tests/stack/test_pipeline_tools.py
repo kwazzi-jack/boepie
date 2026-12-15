@@ -187,3 +187,63 @@ def test_run_recipe_reports_log_paths(monkeypatch: pytest.MonkeyPatch, recipe_fi
     result = run_recipe(RunRecipeInput(recipe_path=str(recipe_file)))
 
     assert str(log_path) in result
+
+
+# ---------------------------------------------------------------------------
+# Centring padding (GitHub #28)
+#
+# stimela runs 2000 columns wide so log lines do not wrap, and rich centres
+# its profiling tables in that width: every table line arrived with about a
+# thousand leading spaces.
+# ---------------------------------------------------------------------------
+
+_PADDING = " " * 993
+
+
+def test_a_centred_block_is_moved_to_the_left_margin_keeping_its_alignment():
+    text = "\n".join(
+        [
+            "2026-12-15 17:00:00 STIMELA INFO: running step say",
+            "        an indented continuation line",
+            _PADDING + "    caption over the tables    " + _PADDING,
+            _PADDING + "+-----+ +----+",
+            _PADDING + "| a   | | b  |",
+            "2026-12-15 17:00:01 STIMELA INFO: done",
+        ]
+    )
+
+    assert pipeline._clean_lines(text) == [
+        "2026-12-15 17:00:00 STIMELA INFO: running step say",
+        "        an indented continuation line",
+        "    caption over the tables",
+        "+-----+ +----+",
+        "| a   | | b  |",
+        "2026-12-15 17:00:01 STIMELA INFO: done",
+    ]
+
+
+def test_a_real_run_answers_without_centring_padding(tmp_path: Path):
+    recipe = tmp_path / "echo.yml"
+    recipe.write_text(
+        "cabs:\n"
+        "  boepie-say:\n"
+        "    command: echo\n"
+        "    inputs:\n"
+        "      message: {dtype: str, required: true, policies: {positional: true}}\n"
+        "\n"
+        "say-hello:\n"
+        "  info: one native step\n"
+        "  steps:\n"
+        "    say:\n"
+        "      cab: boepie-say\n"
+        "      params: {message: hello}\n"
+    )
+
+    output = run_recipe(
+        RunRecipeInput(recipe_path=str(recipe), recipe_name="say-hello", backend="native")
+    )
+
+    lines = output.splitlines()
+    assert output.startswith("OK"), output[:300]
+    assert max(len(line) - len(line.lstrip(" ")) for line in lines) <= 100
+    assert any(line.lstrip().startswith("\u2502 say-hello") for line in lines)

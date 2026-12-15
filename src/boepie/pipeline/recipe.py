@@ -68,11 +68,43 @@ _SCHEMA_OK_NOT_CHECKED = (
 )
 
 
+# More leading spaces than any line stimela writes on its own: its log lines
+# start with a timestamp in column 0 and a nested step indents by a few
+# spaces. A line indented further is rich centring a table in the
+# 2000-column console the child runs in (GitHub #28).
+_CENTRING_PADDING = 100
+
+
+def _indentation(line: str) -> int:
+    return len(line) - len(line.lstrip(" "))
+
+
 def _clean_lines(text: str) -> list[str]:
-    """Split ``text`` into lines and strip the trailing whitespace padding
-    stimela's formatter adds to each line (it pads every line to the console
-    width even in boring mode, which is pure token waste over MCP)."""
-    return [line.rstrip() for line in text.splitlines()]
+    """Split ``text`` into lines without the padding of a 2000-column console.
+
+    stimela's formatter pads every line to the console width, even in boring
+    mode, and rich centres its tables in it: about a thousand spaces before
+    and after each table line, all of it spent from the agent's context.
+    Trailing padding is stripped from every line. Each run of consecutive
+    lines indented by more than ``_CENTRING_PADDING`` loses the run's
+    smallest indentation, so side-by-side tables and a caption centred over
+    them keep their alignment with one another.
+    """
+    lines = [line.rstrip() for line in text.splitlines()]
+    cleaned: list[str] = []
+    index = 0
+    while index < len(lines):
+        if _indentation(lines[index]) <= _CENTRING_PADDING:
+            cleaned.append(lines[index])
+            index += 1
+            continue
+        end = index
+        while end < len(lines) and _indentation(lines[end]) > _CENTRING_PADDING:
+            end += 1
+        margin = min(_indentation(line) for line in lines[index:end])
+        cleaned.extend(line[margin:] for line in lines[index:end])
+        index = end
+    return cleaned
 
 
 def _clean(text: str) -> str:
