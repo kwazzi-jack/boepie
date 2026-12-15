@@ -835,3 +835,12 @@ file = "src/boepie/pack/radio-data-reduction.ken.yml"
 old = '          "index.md",'
 new = ""
 tests = ["tests/test_pack.py::test_every_file_under_content_is_a_guide_the_pack_ships_or_excludes"]
+
+# --- release 0.2.0
+
+[[injection]]
+label = "the version is written in the source"
+file = "src/boepie/__init__.py"
+old = '    __version__ = version("boepie")'
+new = '    __version__ = "0.1.0"'
+tests = ["tests/test_readme.py::test_the_version_is_the_installed_distribution_s"]
