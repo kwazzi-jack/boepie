@@ -19,12 +19,15 @@ describes.
 from __future__ import annotations
 
 import json
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Iterable, Sequence
 from dataclasses import dataclass
-from importlib.metadata import PackageNotFoundError, distribution
+from importlib.metadata import PackageNotFoundError, distribution, distributions
 from typing import assert_never
 
-from boepie.availability import STIMELA
+from packaging.utils import canonicalize_name
+from packaging.version import InvalidVersion, Version
+
+from boepie.availability import EXPECTED_PRERELEASES, STIMELA
 
 
 @dataclass(frozen=True)
@@ -104,6 +107,62 @@ def describe_source(source: InstalledSource) -> str:
             return f"url {url}"
         case _:
             assert_never(source)
+
+
+@dataclass(frozen=True)
+class InstalledVersion:
+    """One installed distribution's name and version, as its metadata gives them."""
+
+    name: str
+    version: str
+
+
+def _installed_versions() -> list[InstalledVersion]:
+    return [
+        InstalledVersion(name=found.metadata["Name"] or "", version=found.version)
+        for found in distributions()
+    ]
+
+
+def unexpected_prereleases(
+    installed: Iterable[InstalledVersion] | None = None,
+) -> list[InstalledVersion]:
+    """Installed pre-releases that no install command of boepie's asks for (GitHub #20).
+
+    A pre-release is what PEP 440 calls one (`a`, `b`, `rc` or `.dev`), read
+    with `packaging`. A version that does not parse is not reported: it says
+    nothing either way. Sorted by name, so the report is stable.
+    """
+    expected = {canonicalize_name(name) for name in EXPECTED_PRERELEASES}
+    found: list[InstalledVersion] = []
+    for package in _installed_versions() if installed is None else installed:
+        if canonicalize_name(package.name) in expected:
+            continue
+        try:
+            if Version(package.version).is_prerelease:
+                found.append(package)
+        except InvalidVersion:
+            continue
+    return sorted(found, key=lambda package: canonicalize_name(package.name))
+
+
+def prerelease_advice(prereleases: Sequence[InstalledVersion]) -> str:
+    """The report's lines for unexpected pre-releases, ending with how to leave them."""
+    if not prereleases:
+        return "none beyond those boepie's install commands ask for"
+    upgrades = " ".join(
+        f"--upgrade-package {canonicalize_name(package.name)}" for package in prereleases
+    )
+    return "\n".join(
+        [
+            *(f"{package.name}: {package.version}" for package in prereleases),
+            "Nothing boepie recommends installs these. uv keeps a locked version "
+            "until it is upgraded, so return them to their latest releases with "
+            f"`uv lock {upgrades}`, then `uv sync`. "
+            'A `prerelease = "allow"` under `[tool.uv]` in the workspace\'s '
+            "pyproject.toml brings them back; remove it first if it is there.",
+        ]
+    )
 
 
 @dataclass(frozen=True)

@@ -138,6 +138,7 @@ default-groups = ["dev", "stack"]
 dependencies = [
     { name = "click" },
     { name = "fastmcp" },
+    { name = "packaging" },
     { name = "pydantic" },
     { name = "pyyaml" },
     { name = "rich" },
@@ -168,6 +169,7 @@ stack = [
 requires-dist = [
     { name = "click", specifier = ">=8.1.3" },
     { name = "fastmcp", specifier = ">=4.0.10,<5" },
+    { name = "packaging", specifier = ">=22" },
     { name = "pydantic", specifier = ">=2" },
     { name = "pyyaml", specifier = ">=6.0.3" },
     { name = "rich", specifier = ">=13" },

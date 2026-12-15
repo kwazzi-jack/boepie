@@ -24,7 +24,7 @@ Then the scientific packages each group of tools needs:
 
 | tools | install |
 |---|---|
-| stimela cabs and recipes | `uv add --prerelease=allow "stimela>=2.2.0rc1" "scabha @ git+https://github.com/kwazzi-jack/scabha.git@43af1f135b244a40dd52b7176c314f46a4535deb" "cult-cargo @ git+https://github.com/kwazzi-jack/cult-cargo.git@875f3bc5ec998d1a179722e9cac42f63c95ffcf7"` |
+| stimela cabs and recipes | `uv add "stimela>=2.2.0rc1" "scabha @ git+https://github.com/kwazzi-jack/scabha.git@43af1f135b244a40dd52b7176c314f46a4535deb" "cult-cargo @ git+https://github.com/kwazzi-jack/cult-cargo.git@875f3bc5ec998d1a179722e9cac42f63c95ffcf7"` |
 | MeasurementSet inspection | `uv add python-casacore numpy` |
 
 The stimela command names two forks rather than the released scabha

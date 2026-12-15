@@ -205,13 +205,19 @@ def doctor() -> None:
     tool group is unavailable, so a script can check an environment.
     """
     from boepie.availability import TOOL_GROUPS
-    from boepie.compatibility import matching_problems
+    from boepie.compatibility import matching_problems, unexpected_prereleases
     from boepie.kennis_pack import read_kennis_holding
     from boepie.server import assess_group
     from boepie.status import every_group_ready, status_report
 
     assessed = tuple((group, assess_group(group)) for group in TOOL_GROUPS)
-    click.echo(status_report(assessed, read_kennis_holding(), matching_problems()), nl=False)
+    report = status_report(
+        assessed,
+        read_kennis_holding(),
+        matching_problems(),
+        prereleases=unexpected_prereleases(),
+    )
+    click.echo(report, nl=False)
     if not every_group_ready(assessed):
         raise SystemExit(1)
 
