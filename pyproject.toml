@@ -112,6 +112,9 @@ addopts = "-ra --strict-markers --strict-config"
 # pytest-asyncio warns at collection, and under `error` below that is a
 # collection failure.
 asyncio_mode = "auto"
+# pytest-asyncio 1.5 warns while it is unset. Every async fixture here is
+# function-scoped, so this keeps the behaviour it had.
+asyncio_default_fixture_loop_scope = "function"
 xfail_strict = true
 # An upstream deprecation becomes a failing test the moment it appears, not a
 # runtime break later. Each exception below names its source and its reason.
