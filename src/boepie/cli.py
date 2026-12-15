@@ -178,7 +178,7 @@ def _wrap_into_value_column(names: list[str]) -> list[str]:
     help="Never draw a progress bar, even on a terminal.",
 )
 def cli(quiet: bool, no_progress: bool) -> None:
-    """Boepie - MCP server for AI-assisted stimela pipeline creation."""
+    """boepie - an MCP server for radio interferometry data reduction."""
     # Both options sit on the group rather than on each command because they
     # describe how boepie talks, not what it does: someone who wants quiet
     # wants it everywhere, and having to remember which subcommands accept it

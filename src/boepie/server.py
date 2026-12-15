@@ -19,6 +19,7 @@ from fastmcp.tools import Tool
 from fastmcp.tools.base import ToolResult
 from mcp.types import TextContent
 
+from boepie import __version__
 from boepie.availability import (
     TOOL_GROUPS,
     GroupBroken,
@@ -130,7 +131,8 @@ def create_server(
     server start - the same bargain kennis makes for its own block.
     """
     holding = read_kennis_holding()
-    server = FastMCP("boepie", instructions=instructions_for(holding))
+    # Without `version`, fastmcp reports its own version as the server's.
+    server = FastMCP("boepie", instructions=instructions_for(holding), version=__version__)
     assessed = tuple((group, assess_group(group)) for group in groups)
     known = matching_problems() if matches is None else tuple(matches)
     for group, outcome in assessed:
