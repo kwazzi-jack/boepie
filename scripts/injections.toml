@@ -754,3 +754,47 @@ file = "src/boepie/compatibility.py"
 old = "    fixes = dict.fromkeys(match.problem.fix for match in matches)\n"
 new = "    fixes = [match.problem.fix for match in matches]\n"
 tests = ["tests/test_compatibility.py::test_a_fix_shared_by_two_matches_is_given_once"]
+
+# --- fix40: an empty MeasurementSet, readable column info, spread sampling (#40)
+
+[[injection]]
+label = "an MS with no rows is read as though it had some"
+file = "src/boepie/pipeline/ms/extraction.py"
+old = "        if metadata[\"number_of_rows\"] == 0:\n            raise EmptyMeasurementSet(ms_path, _subtable_rows(ms_path))\n"
+new = ""
+tests = ["tests/stack/test_measurement_set_edges.py::test_the_summary_of_an_empty_ms_says_it_is_empty"]
+
+[[injection]]
+label = "an empty MS is told to check its path"
+file = "src/boepie/pipeline/measurement_set.py"
+old = "    except EmptyMeasurementSet as exc:\n        return f\"{_collapse(str(exc))}.\"\n"
+new = ""
+tests = ["tests/stack/test_measurement_set_edges.py::test_the_info_of_an_empty_ms_says_it_is_empty"]
+
+[[injection]]
+label = "an empty antenna table is averaged"
+file = "src/boepie/pipeline/ms/extraction.py"
+old = '        if n_antennas > 0 and "POSITION" in tb.colnames():'
+new = '        if "POSITION" in tb.colnames():'
+tests = ["tests/stack/test_measurement_set_edges.py::test_an_empty_antenna_table_is_zero_antennas_not_a_crash"]
+
+[[injection]]
+label = "a data column is judged by its first rows"
+file = "src/boepie/pipeline/ms/extraction.py"
+old = "    return sorted({int(row) for row in np.linspace(0, n_rows - 1, count)})"
+new = "    return list(range(count))"
+tests = ["tests/stack/test_measurement_set_edges.py::test_data_that_starts_late_is_found_nonzero"]
+
+[[injection]]
+label = "a column's shape is printed as a list"
+file = "src/boepie/pipeline/ms/extraction.py"
+old = '    return f"{shape[0]} {channels} x {shape[1]} {correlations}"'
+new = '    return f"{shape}"'
+tests = ["tests/stack/test_measurement_set_edges.py::test_the_column_info_is_words_with_its_shape_and_how_it_was_sampled"]
+
+[[injection]]
+label = "the column info leaves out how many rows were read"
+file = "src/boepie/pipeline/ms/extraction.py"
+old = '            basis = f"all zero (read {rows_read} of {n_rows} rows across the table)"'
+new = '            basis = "all zero"'
+tests = ["tests/stack/test_measurement_set_edges.py::test_an_all_zero_column_says_how_many_rows_were_read"]

@@ -64,56 +64,94 @@ def pol_type_to_string(pol_type: int) -> str:
     return _POL_MAP.get(pol_type, f"POL_{pol_type}")
 
 
-def _get_data_column_info(tb: table, n_rows: int) -> list[dict[str, Any]]:
-    """Inspect all main-table columns and return info for those that are complex visibility arrays.
+# Rows read per data column to judge whether it holds anything. Cells are
+# read one at a time at evenly spread rows, so a column is never loaded whole.
+_DATA_SAMPLE_ROWS = 64
 
-    For each qualifying column, records:
-      - name: column name
-      - dtype: casacore value type ('complex' or 'dcomplex')
-      - shape: [n_channels, n_polarizations] from the column descriptor or a sample cell
-      - is_nonzero: True if at least one sampled value is non-zero
+
+class EmptyMeasurementSet(ValueError):
+    """The main table has no rows: there are no visibilities to describe."""
+
+    def __init__(self, ms_path: Path, subtable_rows: dict[str, int]) -> None:
+        counts = ", ".join(f"{name} {rows}" for name, rows in subtable_rows.items())
+        super().__init__(
+            f"'{ms_path}' is a MeasurementSet with no rows in its main table, so it "
+            f"holds no visibilities to describe (rows in its subtables: {counts})"
+        )
+
+
+def _subtable_rows(ms_path: Path) -> dict[str, int]:
+    rows: dict[str, int] = {}
+    for name in ("ANTENNA", "SPECTRAL_WINDOW", "FIELD", "POLARIZATION"):
+        if (ms_path / name).exists():
+            with table(str(ms_path / name), ack=False) as subtable:
+                rows[name] = int(subtable.nrows())
+    return rows
+
+
+def _spread_rows(n_rows: int) -> list[int]:
+    """Up to `_DATA_SAMPLE_ROWS` row numbers, evenly spread from the first row to the last."""
+    count = min(n_rows, _DATA_SAMPLE_ROWS)
+    return sorted({int(row) for row in np.linspace(0, n_rows - 1, count)})
+
+
+def _shape_words(shape: list[int] | None) -> str:
+    if shape is None or len(shape) != 2:
+        return f"shape {'x'.join(str(size) for size in shape)}" if shape else "shape unknown"
+    channels = "channel" if shape[0] == 1 else "channels"
+    correlations = "correlation" if shape[1] == 1 else "correlations"
+    return f"{shape[0]} {channels} x {shape[1]} {correlations}"
+
+
+def _get_data_column_info(tb: table, n_rows: int) -> tuple[list[str], list[str], list[str]]:
+    """The complex visibility columns: their names, those holding a nonzero value, and a line each.
+
+    Whether a column holds anything is judged from the cells of up to
+    `_DATA_SAMPLE_ROWS` rows evenly spread over the table, not its first
+    rows: a column written only for later scans would otherwise read as
+    empty. Each line says how many rows were read; reading stops at the
+    first nonzero cell. A line has no comma in
+    it, because a report joins list items with ", ".
     """
-    _COMPLEX_TYPES = {"complex", "fcomplex", "dcomplex"}
-    sample_rows = min(10, n_rows) if n_rows > 0 else 0
-    result: list[dict[str, Any]] = []
+    complex_types = {"complex", "fcomplex", "dcomplex"}
+    rows = _spread_rows(n_rows) if n_rows > 0 else []
+    names: list[str] = []
+    nonzero_names: list[str] = []
+    lines: list[str] = []
 
     for colname in tb.colnames():
-        try:
-            descriptor = tb.getcoldesc(colname)
-            value_type = str(descriptor.get("valueType", "")).lower()
-            if value_type not in _COMPLEX_TYPES:
-                continue
-            if descriptor.get("ndim", 0) < 1:
-                continue
+        descriptor = tb.getcoldesc(colname)
+        value_type = str(descriptor.get("valueType", "")).lower()
+        if value_type not in complex_types or descriptor.get("ndim", 0) < 1:
+            continue
 
-            # Prefer the fixed shape from the descriptor; fall back to reading a cell.
-            shape: list[int] | None = None
-            if "shape" in descriptor:
-                shape = list(descriptor["shape"])
-            elif n_rows > 0:
-                with contextlib.suppress(Exception):
-                    shape = list(tb.getcell(colname, 0).shape)
+        # A fixed shape is in the descriptor; otherwise read it from a cell.
+        shape: list[int] | None = None
+        if "shape" in descriptor:
+            shape = [int(size) for size in descriptor["shape"]]
+        nonzero = False
+        rows_read = 0
+        for row in rows:
+            try:
+                cell = tb.getcell(colname, row)
+            except RuntimeError:
+                continue  # a variable-shape column may hold no array in a row
+            rows_read += 1
+            if shape is None:
+                shape = [int(size) for size in cell.shape]
+            if np.any(cell != 0):
+                nonzero = True
+                break
 
-            is_nonzero = False
-            if sample_rows > 0:
-                try:
-                    sample_data = tb.getcol(colname, startrow=0, nrow=sample_rows)
-                    is_nonzero = bool(np.any(sample_data != 0))
-                except Exception:
-                    pass
+        names.append(colname)
+        if nonzero:
+            nonzero_names.append(colname)
+            basis = f"nonzero (read {rows_read} of {n_rows} rows across the table)"
+        else:
+            basis = f"all zero (read {rows_read} of {n_rows} rows across the table)"
+        lines.append(f"{colname} {value_type} {_shape_words(shape)}: {basis}")
 
-            result.append(
-                {
-                    "name": colname,
-                    "dtype": value_type,
-                    "shape": shape,
-                    "is_nonzero": is_nonzero,
-                }
-            )
-        except Exception:
-            pass
-
-    return result
+    return names, nonzero_names, lines
 
 
 def extract_ms_metadata(ms_path: Path) -> dict[str, Any]:
@@ -128,6 +166,8 @@ def extract_ms_metadata(ms_path: Path) -> dict[str, Any]:
     tb = table(str(ms_path), ack=False)
     try:
         metadata["number_of_rows"] = tb.nrows()
+        if metadata["number_of_rows"] == 0:
+            raise EmptyMeasurementSet(ms_path, _subtable_rows(ms_path))
 
         colnames = tb.colnames()
         metadata["main_table_columns"] = list(colnames)
@@ -135,12 +175,10 @@ def extract_ms_metadata(ms_path: Path) -> dict[str, Any]:
         metadata["has_corrected_data"] = "CORRECTED_DATA" in colnames
         metadata["has_model_data"] = "MODEL_DATA" in colnames
 
-        col_info = _get_data_column_info(tb, metadata["number_of_rows"])
-        metadata["available_data_columns"] = [entry["name"] for entry in col_info]
-        metadata["nonzero_data_columns"] = [
-            entry["name"] for entry in col_info if entry["is_nonzero"]
-        ]
-        metadata["data_column_info"] = col_info
+        names, nonzero_names, lines = _get_data_column_info(tb, metadata["number_of_rows"])
+        metadata["available_data_columns"] = names
+        metadata["nonzero_data_columns"] = nonzero_names
+        metadata["data_column_info"] = lines
 
         metadata.update(read_observation_table(ms_path))
         metadata.update(read_antenna_table(ms_path))
@@ -222,7 +260,7 @@ def read_antenna_table(ms_path: Path) -> dict[str, Any]:
 
         antenna_positions: list[tuple[float, float, float]] | None = None
         array_center: tuple[float, float, float] | None = None
-        if "POSITION" in tb.colnames():
+        if n_antennas > 0 and "POSITION" in tb.colnames():
             positions = tb.getcol("POSITION")
             antenna_positions = [tuple(pos) for pos in positions]
             array_center = tuple(np.mean(positions, axis=0))

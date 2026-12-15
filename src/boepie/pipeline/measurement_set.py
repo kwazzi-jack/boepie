@@ -15,6 +15,7 @@ from pydantic import BaseModel, Field
 
 from boepie.pipeline._table import write_csv
 from boepie.pipeline.ms import MSInfo
+from boepie.pipeline.ms.extraction import EmptyMeasurementSet
 
 # Section aliases the AI can ask for by intent, expanding to the
 # MSInfo.__display_groups__ keys they group. "physical" covers
@@ -79,6 +80,8 @@ def _load(ms_path: str) -> MSInfo | str:
         return MSInfo.from_path(ms_path)
     except FileNotFoundError as exc:
         return f"{_collapse(str(exc))}. Check the path and try again."
+    except EmptyMeasurementSet as exc:
+        return f"{_collapse(str(exc))}."
     except ValueError as exc:
         return f"{_collapse(str(exc))}. Check the path and try again."
     except Exception as exc:
