@@ -29,7 +29,12 @@ from boepie.availability import (
     ToolGroup,
     missing_packages,
 )
-from boepie.compatibility import ProblemMatch, advice_text, matching_problems
+from boepie.compatibility import (
+    ProblemMatch,
+    advice_text,
+    matching_problems,
+    unexpected_prereleases,
+)
 from boepie.instructions import instructions_for
 from boepie.kennis_pack import read_kennis_holding
 from boepie.refusals import ImportFailed, PackageMissing, Refusal, refusal_text
@@ -148,7 +153,7 @@ def create_server(
         Call it when a tool answers "Unavailable here", or before relying on
         a tool in an environment you have not checked.
         """
-        return status_report(assessed, holding, known)
+        return status_report(assessed, holding, known, prereleases=unexpected_prereleases())
 
     server.tool(get_runtime_status)
     return server

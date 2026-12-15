@@ -942,3 +942,50 @@ file = "src/boepie/pipeline/recipe.py"
 old = "_CENTRING_PADDING = 100"
 new = "_CENTRING_PADDING = 4"
 tests = ["tests/stack/test_pipeline_tools.py::test_a_centred_block_is_moved_to_the_left_margin_keeping_its_alignment"]
+
+# --- GitHub #20: pre-releases
+
+[[injection]]
+label = "the stimela install command allows every pre-release again"
+file = "src/boepie/availability.py"
+old = "        'uv add \"stimela>=2.2.0rc1\" '"
+new = "        'uv add --prerelease=allow \"stimela>=2.2.0rc1\" '"
+tests = ["tests/test_compatibility.py::test_no_install_command_allows_every_pre_release"]
+
+[[injection]]
+label = "a pre-release nobody asked for counts as expected"
+file = "src/boepie/availability.py"
+old = '''frozenset({"stimela", "scabha", "cult-cargo"})'''
+new = '''frozenset({"stimela", "scabha", "cult-cargo", "numpy"})'''
+tests = [
+    "tests/test_compatibility.py::test_a_pre_release_nobody_asked_for_is_reported",
+    "tests/test_compatibility.py::test_each_expected_pre_release_is_one_an_install_command_asks_for",
+]
+
+[[injection]]
+label = "expected pre-releases are compared by raw name"
+file = "src/boepie/compatibility.py"
+old = '''        if canonicalize_name(package.name) in expected:'''
+new = '''        if package.name in EXPECTED_PRERELEASES:'''
+tests = ["tests/test_compatibility.py::test_a_pre_release_nobody_asked_for_is_reported"]
+
+[[injection]]
+label = "only development releases count as pre-releases"
+file = "src/boepie/compatibility.py"
+old = '''            if Version(package.version).is_prerelease:'''
+new = '''            if Version(package.version).is_devrelease:'''
+tests = ["tests/test_compatibility.py::test_a_pre_release_nobody_asked_for_is_reported"]
+
+[[injection]]
+label = "the advice leaves out the command that returns to releases"
+file = "src/boepie/compatibility.py"
+old = '''            f"`uv lock {upgrades}`, then `uv sync`. "'''
+new = '''            "a fresh lock. "'''
+tests = ["tests/test_compatibility.py::test_the_status_report_names_each_unexpected_pre_release_and_how_to_leave_it"]
+
+[[injection]]
+label = "the status tool is given no pre-releases"
+file = "src/boepie/server.py"
+old = '''prereleases=unexpected_prereleases())'''
+new = '''prereleases=())'''
+tests = ["tests/test_compatibility.py::test_the_status_tool_reports_the_pre_releases_of_its_own_environment"]
