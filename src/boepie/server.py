@@ -20,7 +20,9 @@ from fastmcp.tools.base import ToolResult
 from mcp.types import TextContent
 
 from boepie import __version__
-from boepie.availability import (
+from boepie.instructions import instructions_for
+from boepie.kennis_pack import read_kennis_holding
+from boepie.runtime.availability import (
     TOOL_GROUPS,
     GroupBroken,
     GroupMissing,
@@ -29,16 +31,14 @@ from boepie.availability import (
     ToolGroup,
     missing_packages,
 )
-from boepie.compatibility import (
+from boepie.runtime.compatibility import (
     ProblemMatch,
     advice_text,
     matching_problems,
     unexpected_prereleases,
 )
-from boepie.instructions import instructions_for
-from boepie.kennis_pack import read_kennis_holding
-from boepie.refusals import ImportFailed, PackageMissing, Refusal, refusal_text
-from boepie.status import status_report
+from boepie.runtime.refusals import ImportFailed, PackageMissing, Refusal, refusal_text
+from boepie.runtime.status import status_report
 
 # Any object: a call made with the real tool's arguments must reach the
 # refusal rather than fail validation against a schema boepie cannot build

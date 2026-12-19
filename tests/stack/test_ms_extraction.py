@@ -14,7 +14,7 @@ import numpy as np
 import pytest
 from casacore.tables import default_ms, table
 
-from boepie.pipeline.ms.extraction import extract_flag_info, extract_uv_info
+from boepie.ms.extraction import extract_flag_info, extract_uv_info
 
 # Rows beyond the 1000 and 10,000 the sampled reads looked at.
 _ROWS = 12_000

@@ -225,7 +225,7 @@ def test_register_check_passes_once_registered(runner: CliRunner, workspace: Pat
 def test_register_check_catches_a_registration_pointing_elsewhere(
     runner: CliRunner, workspace: Path
 ) -> None:
-    """The failure this command exists for. boepie's pipeline tools drive
+    """The failure this command exists for. boepie's stimela tools drive
     stimela's config chain in-process, so a registration naming a boepie in
     another venv - one installed as an isolated tool, or left behind by a
     rebuilt environment - starts cleanly and then sees zero cabs. The agent

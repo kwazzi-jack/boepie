@@ -18,19 +18,19 @@ from typing import Any, Literal
 
 from pydantic import BaseModel, Field
 
-from boepie.pipeline._table import write_csv
-from boepie.pipeline.runner import (
+from boepie._table import write_csv
+from boepie.stimela.configuration import (
+    StimelaConfigError,
+    describe_sources,
+    loaded_config,
+    skipped_sources_note,
+)
+from boepie.stimela.runner import (
     DEFAULT_DETAIL,
     CabParam,
     DetailLevel,
     list_cabs_with_info,
     load_cab_schema,
-)
-from boepie.pipeline.stimela_config import (
-    StimelaConfigError,
-    describe_sources,
-    loaded_config,
-    skipped_sources_note,
 )
 
 # Canonical field order for get_cab_params output. No "examples": scabha

@@ -6,7 +6,7 @@ broken, the environment boepie runs in (a project's own virtual
 environment, since boepie is registered per project), the command that
 fixes it, and the other tools that stand or fall with it.
 
-A global module: it imports neither `boepie.pipeline` nor the stack.
+A global module: it imports no domain package and none of the stack.
 """
 
 from __future__ import annotations
@@ -14,7 +14,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import assert_never
 
-from boepie.availability import RequiredPackage, ToolGroup
+from boepie.runtime.availability import RequiredPackage, ToolGroup
 
 
 @dataclass(frozen=True)

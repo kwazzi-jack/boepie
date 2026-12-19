@@ -12,14 +12,14 @@ import numpy as np
 import pytest
 from casacore.tables import default_ms, makearrcoldesc, maketabdesc, table
 
-from boepie.pipeline.measurement_set import (
+from boepie.ms.extraction import read_antenna_table
+from boepie.ms.tools import (
     GetMsFieldsInput,
     GetMsInfoInput,
     get_ms_fields,
     get_ms_info,
     get_ms_summary,
 )
-from boepie.pipeline.ms.extraction import read_antenna_table
 
 _ROWS = 12_000
 _CHANNELS = 4

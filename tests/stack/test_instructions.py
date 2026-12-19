@@ -13,7 +13,6 @@ from pathlib import Path
 import pytest
 from fastmcp import Client
 
-from boepie.availability import MEASUREMENT_SET, RequiredPackage
 from boepie.instructions import instructions_for
 from boepie.kennis_pack import (
     PACK_ID,
@@ -23,7 +22,8 @@ from boepie.kennis_pack import (
     PackHeld,
     PackNotHeld,
 )
-from boepie.refusals import ImportFailed, PackageMissing, Refusal, refusal_text
+from boepie.runtime.availability import MEASUREMENT_SET, RequiredPackage
+from boepie.runtime.refusals import ImportFailed, PackageMissing, Refusal, refusal_text
 from boepie.server import create_server
 from tests.stack.test_server_surface import STIMELA_TOOLS
 from tests.test_kennis_pack import LISTING_WITH_THE_PACK, _fake_kennis
@@ -114,7 +114,7 @@ REFUSALS: list[Refusal] = [
     PackageMissing(
         "get_ms_info", MEASUREMENT_SET, (RequiredPackage("casacore", "python-casacore"),), "/env"
     ),
-    ImportFailed("get_ms_info", MEASUREMENT_SET, "boepie.pipeline.measurement_set", "boom", "/env"),
+    ImportFailed("get_ms_info", MEASUREMENT_SET, "boepie.ms.tools", "boom", "/env"),
 ]
 
 

@@ -1,6 +1,6 @@
 """Tests for the recipe discovery and inspection tools.
 
-`validate_recipe` and `run_recipe` are covered in test_pipeline_tools.py,
+`validate_recipe` and `run_recipe` are covered in test_stimela_tools.py,
 where `stimela_run` is monkeypatched. These tools do not shell out at all -
 they read the same resolved config the cab tools do - so they run against
 the real installed libraries plus a fixture recipe file.
@@ -12,7 +12,7 @@ from pathlib import Path
 
 import pytest
 
-from boepie.pipeline.recipe import (
+from boepie.stimela.recipe import (
     GetRecipeDocsInput,
     ListRecipesInput,
     get_recipe_docs,
@@ -250,7 +250,7 @@ def test_documenting_a_layered_recipe_leaves_the_global_config_as_it_was(
 ):
     import stimela
 
-    from boepie.pipeline.stimela_config import loaded_config
+    from boepie.stimela.configuration import loaded_config
 
     # The first load sets the global to the base config on purpose; what
     # must not change is the global once that has happened.

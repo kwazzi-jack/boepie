@@ -1,10 +1,12 @@
-"""The two import rules that let boepie run without the stack it serves.
+"""The import rules that let boepie run without the stack it serves.
 
 The global install has no scientific stack: it reads a binding, launches the
 workspace's own environment, and registers itself. So what it runs must not
-import `pipeline/` or any stack package, and `pipeline/` - the domain logic
-the workspace environment runs - must not depend on the protocol or the
-command line. Checked two ways, because they fail differently: the static
+import a domain package (`stimela/`, `ms/`) or any stack package, and a
+domain package - the logic the workspace environment runs - must not depend
+on the protocol or the command line, nor on another domain package: each
+domain is one availability group, so a package missing for one must not
+disable another. Checked two ways, because they fail differently: the static
 walk sees a module no other test imports, and the runtime import sees what
 a module reaches for transitively, through a third party.
 """
@@ -22,19 +24,22 @@ import pytest
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 SOURCE_ROOT = PROJECT_ROOT / "src"
 PACKAGE_ROOT = SOURCE_ROOT / "boepie"
-PIPELINE_ROOT = PACKAGE_ROOT / "pipeline"
+# Listed rather than discovered: adding a domain is a decision, and the
+# rules below are only as good as this list.
+DOMAIN_PACKAGES = ("boepie.stimela", "boepie.ms")
+DOMAIN_ROOTS = tuple(PACKAGE_ROOT / name.split(".")[1] for name in DOMAIN_PACKAGES)
 
 # The scientific stack. boepie declares none of it; the workspace supplies it.
 STACK = ("stimela", "scabha", "cultcargo", "casacore", "numpy")
 
-# The one module outside `pipeline/` that may import it: the server the
+# The one module outside the domain packages that may import them: the server the
 # workspace environment runs. A global module may reach it only from inside a
 # function, as `cli.serve` does, so importing the command line does not load
 # the stack.
 SERVER = "boepie.server"
 
-FORBIDDEN_TO_GLOBAL_MODULES = ("boepie.pipeline", *STACK)
-FORBIDDEN_TO_THE_PIPELINE = ("fastmcp", "click", "rich_click")
+FORBIDDEN_TO_GLOBAL_MODULES = (*DOMAIN_PACKAGES, *STACK)
+FORBIDDEN_TO_A_DOMAIN = ("fastmcp", "click", "rich_click")
 
 
 @dataclass(frozen=True)
@@ -44,17 +49,24 @@ class ImportedName:
 
 
 def global_modules() -> list[Path]:
-    """Every module outside `pipeline/` and the server: discovered, so a
-    module added later is covered without being listed."""
+    """Every module outside the domain packages and the server: discovered,
+    so a module added later is covered without being listed."""
     return sorted(
         path
         for path in PACKAGE_ROOT.rglob("*.py")
-        if PIPELINE_ROOT not in path.parents and path != PACKAGE_ROOT / "server.py"
+        if not any(root in path.parents for root in DOMAIN_ROOTS)
+        and path != PACKAGE_ROOT / "server.py"
     )
 
 
-def pipeline_modules() -> list[Path]:
-    return sorted(PIPELINE_ROOT.rglob("*.py"))
+def domain_modules() -> list[Path]:
+    return sorted(path for root in DOMAIN_ROOTS for path in root.rglob("*.py"))
+
+
+def domain_of(path: Path) -> str:
+    """The domain package `path` belongs to."""
+    pairs = zip(DOMAIN_PACKAGES, DOMAIN_ROOTS, strict=True)
+    return next(name for name, root in pairs if root in path.parents)
 
 
 def module_name_of(path: Path) -> str:
@@ -75,8 +87,8 @@ class _ImportCollector(ast.NodeVisitor):
     """Every module name imported, and whether inside a function body.
 
     Both the module a name is taken from and the dotted name are reported, so
-    `from boepie import pipeline` is caught as well as `import
-    boepie.pipeline`.
+    `from boepie import stimela` is caught as well as `import
+    boepie.stimela`.
     """
 
     def __init__(self, package: str) -> None:
@@ -130,12 +142,16 @@ def test_there_are_global_modules_to_check() -> None:
     assert SERVER not in names
 
 
-def test_there_are_pipeline_modules_to_check() -> None:
-    assert "boepie.pipeline.stimela_config" in {module_name_of(path) for path in pipeline_modules()}
+def test_there_are_domain_modules_to_check() -> None:
+    """Every listed domain exists and holds modules: a rule over a package
+    that is not there passes for the wrong reason."""
+    names = {module_name_of(path) for path in domain_modules()}
+    assert {"boepie.stimela.configuration", "boepie.ms.tools"} <= names
+    assert all(root.is_dir() for root in DOMAIN_ROOTS)
 
 
 @pytest.mark.parametrize("path", global_modules(), ids=module_name_of)
-def test_a_global_module_imports_no_pipeline_and_no_stack(path: Path) -> None:
+def test_a_global_module_imports_no_domain_and_no_stack(path: Path) -> None:
     violations = sorted(
         imported.name
         for imported in imported_names(path)
@@ -157,13 +173,26 @@ def test_a_global_module_reaches_the_server_only_from_a_function(path: Path) -> 
     assert not at_module_level, f"{module_name_of(path)} imports {at_module_level} at import"
 
 
-@pytest.mark.parametrize("path", pipeline_modules(), ids=module_name_of)
-def test_a_pipeline_module_imports_no_protocol_and_no_command_line(path: Path) -> None:
+@pytest.mark.parametrize("path", domain_modules(), ids=module_name_of)
+def test_a_domain_module_imports_no_protocol_and_no_command_line(path: Path) -> None:
     violations = sorted(
         imported.name
         for imported in imported_names(path)
-        for forbidden in FORBIDDEN_TO_THE_PIPELINE
+        for forbidden in FORBIDDEN_TO_A_DOMAIN
         if _offends(imported.name, forbidden)
+    )
+
+    assert not violations, f"{module_name_of(path)} imports {violations}"
+
+
+@pytest.mark.parametrize("path", domain_modules(), ids=module_name_of)
+def test_a_domain_module_imports_no_other_domain(path: Path) -> None:
+    own = domain_of(path)
+    violations = sorted(
+        imported.name
+        for imported in imported_names(path)
+        for other in DOMAIN_PACKAGES
+        if other != own and _offends(imported.name, other)
     )
 
     assert not violations, f"{module_name_of(path)} imports {violations}"
@@ -173,7 +202,7 @@ def test_the_global_commands_run_without_the_stack() -> None:
     """Every global module imports, and `--help` runs, with the stack refused.
 
     In a subprocess with a meta-path finder that refuses the stack and
-    `boepie.pipeline`, because the stack is installed in this environment
+    the domain packages, because the stack is installed in this environment
     and a third party's own imports are invisible to the static walk. CI's
     job without the stack is the stronger form of this; this runs in every
     job.

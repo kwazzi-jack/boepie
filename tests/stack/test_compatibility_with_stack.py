@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from fastmcp import Client
 
-from boepie.compatibility import (
+from boepie.runtime.compatibility import (
     KNOWN_PROBLEMS,
     FromIndex,
     InstalledPackage,

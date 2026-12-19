@@ -13,9 +13,9 @@ from typing import Any
 
 from pydantic import BaseModel, Field
 
-from boepie.pipeline._table import write_csv
-from boepie.pipeline.ms import MSInfo
-from boepie.pipeline.ms.extraction import EmptyMeasurementSet
+from boepie._table import write_csv
+from boepie.ms import MSInfo
+from boepie.ms.extraction import EmptyMeasurementSet
 
 # Section aliases the AI can ask for by intent, expanding to the
 # MSInfo.__display_groups__ keys they group. "physical" covers

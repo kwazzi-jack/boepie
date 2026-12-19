@@ -103,7 +103,7 @@ ignore_missing_imports = true
 # `@property`, and mypy does not support a decorator above `@property`. The
 # one module that uses it is named here rather than silenced line by line.
 [[tool.mypy.overrides]]
-module = ["boepie.pipeline.ms.metadata"]
+module = ["boepie.ms.metadata"]
 disable_error_code = ["prop-decorator"]
 
 [tool.pytest.ini_options]

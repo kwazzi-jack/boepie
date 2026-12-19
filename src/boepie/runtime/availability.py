@@ -3,14 +3,14 @@
 boepie declares no scientific package: stimela, scabha, python-casacore and
 numpy are the workspace's. So the server checks, before importing anything,
 whether each group's packages can be found in the interpreter it runs in,
-and registers a refusing tool where they cannot (see `boepie.refusals`).
+and registers a refusing tool where they cannot (see `boepie.runtime.refusals`).
 
 The check is `importlib.util.find_spec`, not distribution metadata: a module
 hidden from import (`sys.modules[name] = None`) or a package directory
 deleted by hand keeps its metadata, and an import would still fail. Only
 top-level names are asked, which locates the package without running it.
 
-A global module: it imports neither `boepie.pipeline` nor the stack.
+A global module: it imports no domain package and none of the stack.
 """
 
 from __future__ import annotations
@@ -46,7 +46,7 @@ class ToolGroup:
 
 STIMELA = ToolGroup(
     name="stimela",
-    modules=("boepie.pipeline.cabs", "boepie.pipeline.recipe"),
+    modules=("boepie.stimela.cabs", "boepie.stimela.recipe"),
     tools=(
         "list_cabs",
         "get_cab_docs",
@@ -81,7 +81,7 @@ STIMELA = ToolGroup(
 
 MEASUREMENT_SET = ToolGroup(
     name="measurement_set",
-    modules=("boepie.pipeline.measurement_set",),
+    modules=("boepie.ms.tools",),
     tools=("get_ms_summary", "get_ms_info", "get_ms_fields"),
     packages=(
         RequiredPackage(import_name="casacore", distribution="python-casacore"),

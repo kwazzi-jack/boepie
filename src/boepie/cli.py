@@ -172,19 +172,12 @@ def _wrap_into_value_column(names: list[str]) -> list[str]:
     is_flag=True,
     help="Print errors only. Suppresses the report, never a problem.",
 )
-@click.option(
-    "--no-progress",
-    is_flag=True,
-    help="Never draw a progress bar, even on a terminal.",
-)
-def cli(quiet: bool, no_progress: bool) -> None:
+def cli(quiet: bool) -> None:
     """boepie - an MCP server for radio interferometry data reduction."""
-    # Both options sit on the group rather than on each command because they
-    # describe how boepie talks, not what it does: someone who wants quiet
-    # wants it everywhere, and having to remember which subcommands accept it
-    # would make it useless. Applied to `_display` once, read by every
-    # primitive from then on.
-    display.set_verbosity(quiet=quiet, progress=not no_progress)
+    # On the group rather than on each command because it describes how
+    # boepie talks, not what it does: someone who wants quiet wants it
+    # everywhere. Applied to `_display` once, read by every primitive.
+    display.set_verbosity(quiet=quiet)
 
 
 @cli.command()
@@ -204,11 +197,11 @@ def doctor() -> None:
     The same report the MCP tool get_runtime_status gives. Exits 1 when a
     tool group is unavailable, so a script can check an environment.
     """
-    from boepie.availability import TOOL_GROUPS
-    from boepie.compatibility import matching_problems, unexpected_prereleases
     from boepie.kennis_pack import read_kennis_holding
+    from boepie.runtime.availability import TOOL_GROUPS
+    from boepie.runtime.compatibility import matching_problems, unexpected_prereleases
+    from boepie.runtime.status import every_group_ready, status_report
     from boepie.server import assess_group
-    from boepie.status import every_group_ready, status_report
 
     assessed = tuple((group, assess_group(group)) for group in TOOL_GROUPS)
     report = status_report(
@@ -339,7 +332,7 @@ def register(directory: str, agents: tuple[str, ...], force: bool, check_only: b
 
     The command written into each config is an absolute path to **this**
     installation's console script, and that is the whole point of the step:
-    boepie's pipeline tools drive stimela's configuration chain in-process,
+    boepie's stimela tools drive stimela's configuration chain in-process,
     so the server has to run in the venv stimela is installed in. A boepie
     installed as an isolated tool starts cleanly and then sees zero cabs,
     which is exactly the failure `--check` is for - the agent lists no
@@ -395,7 +388,7 @@ def _report_registrations(target_dir: Path, agents: tuple[str, ...], command: li
         if position:
             console.print()
         console.print(
-            display.collection_root(name, inspection.path or "(no file)"),
+            display.named_location(name, inspection.path or "(no file)"),
             soft_wrap=True,
         )
         writer = {

@@ -23,7 +23,7 @@ from pydantic import (
     model_validator,
 )
 
-from boepie.pipeline.ms.extraction import extract_ms_metadata
+from boepie.ms.extraction import extract_ms_metadata
 
 # -- Per-field formatters for F3 rendering --
 # Each formatter receives the raw attribute value and returns either a

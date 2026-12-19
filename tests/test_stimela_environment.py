@@ -1,4 +1,4 @@
-"""`boepie.config`: the environment variables the pipeline tools read.
+"""`boepie.stimela.environment`: the environment variables the stimela tools read.
 
 There is no config file. A library that discovery cannot see is named in
 `BOEPIE_PIPELINE_SOURCES`, until the workspace's `boepie.toml` gives it a
@@ -7,7 +7,7 @@ home.
 
 from __future__ import annotations
 
-from boepie.config import pipeline_sources_from
+from boepie.stimela.environment import pipeline_sources_from
 
 
 def test_without_the_variable_cult_cargo_is_configured() -> None:

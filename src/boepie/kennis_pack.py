@@ -18,7 +18,7 @@ A document that cannot be read is kennis unable to answer, not the pack
 missing: the status report can then say which, where the old reading of
 the id column could only fall through to "not held".
 
-Never imports `pipeline/` or fastmcp, so the global install can use it for
+Never imports a domain package or fastmcp, so the global install can use it for
 the status report as well as the server.
 """
 
