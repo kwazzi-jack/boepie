@@ -61,17 +61,13 @@ unavailable.
 | tool | what it answers |
 |---|---|
 | `list_cabs` | the cabs of the installed libraries, filtered by an fnmatch pattern |
-| `get_cab_docs` | a cab's parameters with descriptions, defaults and choices |
-| `get_cab_schema` | a cab's parameter names and types |
-| `get_cab_params` | chosen parameters across several cabs at once |
+| `cab_docs` | parameters of one or more cabs as a table: types, defaults, and, for parameters you name, choices and descriptions |
 | `list_recipes` | the recipes the installed libraries define, or a file holds |
-| `get_recipe_docs` | a recipe's inputs, outputs and steps, or its YAML source |
-| `validate_recipe` | `stimela run --dry-run` on a recipe |
+| `recipe_docs` | a recipe's inputs, outputs and steps, or its YAML source |
+| `validate_recipe` | `stimela run --dry-run` on a recipe, with the inputs you would run it with |
 | `run_recipe` | runs a validated recipe on a chosen backend |
-| `get_ms_summary` | telescope, antennas, frequency, columns and size of a MeasurementSet |
-| `get_ms_info` | one or more sections: observation, array, frequency, time, polarisation, uv coverage, data columns, scans |
-| `get_ms_fields` | chosen metadata fields across one or more MeasurementSets, as CSV |
-| `get_runtime_status` | the same report as `boepie doctor` |
+| `ms_info` | exact metadata of one or more MeasurementSets: a summary, sections (observation, array, frequency, time, polarisation, uv coverage, data columns, scans), or chosen values as CSV |
+| `runtime_status` | the same report as `boepie doctor` |
 
 ## Knowledge
 

@@ -76,6 +76,33 @@ def test_every_stimela_tool_is_described(holding: KennisHolding) -> None:
     assert _named_identifiers(instructions_for(holding)) >= STIMELA_TOOLS
 
 
+# Tool and argument names boepie served before step 3b (#26, #23). A model
+# told to call one calls a tool, or passes an argument, that is not there.
+REMOVED_BOEPIE_NAMES = {
+    "get_cab_docs",
+    "get_cab_schema",
+    "get_cab_params",
+    "get_recipe_docs",
+    "get_ms_summary",
+    "get_ms_info",
+    "get_ms_fields",
+    "get_runtime_status",
+    "recipe_path",
+    "recipe_name",
+    "yaml_content",
+    "ms_path",
+    "ms_paths",
+    "cab_name",
+}
+
+
+@pytest.mark.parametrize("holding", HOLDINGS, ids=lambda holding: type(holding).__name__)
+def test_no_case_names_a_tool_or_argument_boepie_no_longer_has(holding: KennisHolding) -> None:
+    text = instructions_for(holding)
+    named = {name for name in REMOVED_BOEPIE_NAMES if re.search(rf"\b{name}\b", text)}
+    assert not named
+
+
 @pytest.mark.parametrize("holding", NOT_HELD, ids=lambda holding: type(holding).__name__)
 def test_without_the_pack_no_kennis_tool_is_named(holding: KennisHolding) -> None:
     assert not _kennis_tools_mentioned(instructions_for(holding))
@@ -112,9 +139,9 @@ def test_with_the_pack_the_agent_is_told_to_search_the_guides_by_their_owner() -
 
 REFUSALS: list[Refusal] = [
     PackageMissing(
-        "get_ms_info", MEASUREMENT_SET, (RequiredPackage("casacore", "python-casacore"),), "/env"
+        "ms_info", MEASUREMENT_SET, (RequiredPackage("casacore", "python-casacore"),), "/env"
     ),
-    ImportFailed("get_ms_info", MEASUREMENT_SET, "boepie.ms.tools", "boom", "/env"),
+    ImportFailed("ms_info", MEASUREMENT_SET, "boepie.ms.tools", "boom", "/env"),
 ]
 
 
@@ -131,7 +158,7 @@ def test_the_block_names_the_words_every_refusal_opens_with(
 
 @pytest.mark.parametrize("holding", HOLDINGS, ids=lambda holding: type(holding).__name__)
 def test_every_case_points_to_the_runtime_status(holding: KennisHolding) -> None:
-    assert "get_runtime_status" in _named_identifiers(instructions_for(holding))
+    assert "runtime_status" in _named_identifiers(instructions_for(holding))
 
 
 @pytest.mark.parametrize("holding", HOLDINGS, ids=lambda holding: type(holding).__name__)

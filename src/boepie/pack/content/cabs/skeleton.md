@@ -10,7 +10,7 @@ managed_by: boepie
 
 Fill in: what the cab does, when to reach for it over alternatives, and
 gotchas found in practice. No parameter tables here - those come live from
-`get_cab_schema` / `get_cab_docs` / `get_cab_params`, which stay in sync
+`cab_docs`, which stays in sync
 with the installed cult-cargo version.
 
 # Citations

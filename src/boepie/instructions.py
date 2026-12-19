@@ -35,48 +35,46 @@ versions.
 
 ## Use these tools, do not improvise
 Never guess a parameter name, type, default or choice: confirm it with \
-`get_cab_schema`, `get_cab_docs` or `get_cab_params`. Do not run stimela \
-or a cab binary from a shell, do not read cab YAML out of an installed \
-library (`get_cab_docs` already resolves its inheritance and nesting), and \
-do not open a MeasurementSet with casacore yourself. Do not modify an \
-installed library. Never run a recipe that has not validated. A tool \
-that answers "Unavailable here" cannot run in this environment: tell the \
-user what it names as missing and how to install it, call \
-`get_runtime_status` for the whole picture, and do not work around it.
+`cab_docs`. Do not run stimela or a cab binary from a shell, do not read \
+cab YAML out of an installed library (`cab_docs` already resolves its \
+inheritance and nesting), and do not open a MeasurementSet with casacore \
+yourself. Do not modify an installed library. Never run a recipe that has \
+not validated. A tool that answers "Unavailable here" cannot run in this \
+environment: tell the user what it names as missing and how to install it, \
+call `runtime_status` for the whole picture, and do not work around it.
 
 ## Building a recipe
 0. Prior art: `list_recipes` lists the recipes the installed libraries \
 define; `list_recipes(source=...)` adds those in a file or `module::path` \
-the user names. `get_recipe_docs` gives a recipe's inputs, outputs and \
+the user names. `recipe_docs` gives a recipe's inputs, outputs and \
 steps, and `raw=True` its YAML source. Adapting one beats starting from \
 nothing.
 1. Discover: `list_cabs` with an fnmatch pattern (`*clean*`, `casa.*`, \
 `pfb.???`, `[wq]*`) rather than the whole catalogue.
-2. Inspect: `get_cab_schema` for names and types; `get_cab_docs` for \
-descriptions, defaults and choices, with `params=[...]` for a subset, since \
-large cabs exceed a hundred parameters; `get_cab_params` to check many \
-parameters across several cabs in one call.
+2. Inspect: `cab_docs(cabs=[...])` for parameter names, types and \
+defaults, several cabs in one call; name `params=[...]` for their \
+descriptions and choices, since large cabs exceed a hundred parameters.
 3. Write the recipe to a file on disk.
-4. Validate: `validate_recipe(recipe_path=...)` runs `stimela run \
---dry-run`. Keep `yaml_content` for snippets of a few lines.
-5. Execute: `run_recipe(recipe_path=...)` with the user's chosen backend, \
-only after validation passes, and only on a path that exists.
+4. Validate: `validate_recipe(recipe=..., source=<file>, params={...})` \
+runs `stimela run --dry-run` with the inputs you mean to run it with.
+5. Execute: `run_recipe` with the same arguments and the user's chosen \
+backend, only after validation passes.
 
-`detail` on the cab tools and `get_recipe_docs` sets the parameter \
-ceiling: the default `optional` is everything a caller can set, \
-`required` only what must be given, and `implicit`, `obscure`, `hidden` add \
-what the cab normally fills itself. Change it only when a parameter you \
-expected is missing.
+`detail` on `cab_docs` and `recipe_docs` sets the parameter ceiling: the \
+default `optional` is everything a caller can set, `required` only what \
+must be given, and `implicit`, `obscure`, `hidden` add what the cab \
+normally fills itself. Change it only when a parameter you expected is \
+missing.
 
 ## Inspecting a MeasurementSet
 Inspect the data before choosing parameters for it; never guess its \
 metadata.
-1. `get_ms_summary`: telescope, antennas, frequency, columns, size. Start \
-here.
-2. `get_ms_info(sections=["physical"])` for observation, array, frequency, \
-time, pointing, polarisation and UV coverage; `sections=["data"]` for \
-columns, files, history and scans. Individual groups mix with these.
-3. `get_ms_fields`: chosen fields, fnmatch patterns allowed, across one or \
+1. `ms_info(ms=[...])`: telescope, antennas, frequency, columns, size. \
+Start here.
+2. `sections=["physical"]` for observation, array, frequency, time, \
+pointing, polarisation and UV coverage; `sections=["data"]` for columns, \
+files, history and scans. Individual groups mix with these.
+3. `values=[...]`: chosen values, fnmatch patterns allowed, across one or \
 more MeasurementSets, as CSV.\
 """
 

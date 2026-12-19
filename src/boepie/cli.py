@@ -194,7 +194,7 @@ def serve() -> None:
 def doctor() -> None:
     """Report the environment boepie runs in and which of its tools can answer.
 
-    The same report the MCP tool get_runtime_status gives. Exits 1 when a
+    The same report the MCP tool runtime_status gives. Exits 1 when a
     tool group is unavailable, so a script can check an environment.
     """
     from boepie.kennis_pack import read_kennis_holding

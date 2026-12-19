@@ -23,17 +23,15 @@ from boepie.server import create_server
 
 STIMELA_TOOLS = (
     "list_cabs",
-    "get_cab_docs",
-    "get_cab_schema",
-    "get_cab_params",
+    "cab_docs",
     "list_recipes",
-    "get_recipe_docs",
+    "recipe_docs",
     "validate_recipe",
     "run_recipe",
 )
-MEASUREMENT_SET_TOOLS = ("get_ms_summary", "get_ms_info", "get_ms_fields")
-# get_runtime_status belongs to no group: it answers whatever is missing.
-EVERY_TOOL = {*STIMELA_TOOLS, *MEASUREMENT_SET_TOOLS, "get_runtime_status"}
+MEASUREMENT_SET_TOOLS = ("ms_info",)
+# runtime_status belongs to no group: it answers whatever is missing.
+EVERY_TOOL = {*STIMELA_TOOLS, *MEASUREMENT_SET_TOOLS, "runtime_status"}
 
 
 def _hide(monkeypatch: pytest.MonkeyPatch, *modules: str) -> None:
@@ -66,7 +64,7 @@ async def test_without_casacore_a_measurement_set_tool_refuses_and_says_how_to_f
 ) -> None:
     _hide(monkeypatch, "casacore")
 
-    text = await _call(tool, {"ms_path": "anything.ms"})
+    text = await _call(tool, {"ms": ["anything.ms"]})
 
     # "python-casacore is", or "python-casacore and numpy are" where the CI
     # job without the stack has no numpy either.
@@ -96,7 +94,7 @@ async def test_an_unavailable_tool_says_so_where_the_agent_first_reads_it(
 ) -> None:
     _hide(monkeypatch, "casacore")
 
-    description = (await _descriptions())["get_ms_summary"]
+    description = (await _descriptions())["ms_info"]
 
     assert description.startswith("Unavailable here: python-casacore")
 
@@ -106,7 +104,7 @@ async def test_every_missing_package_of_a_group_is_named(
 ) -> None:
     _hide(monkeypatch, "casacore", "numpy")
 
-    text = await _call("get_ms_info", {})
+    text = await _call("ms_info", {})
 
     # The phrase, not the names alone: the install command names both too.
     assert "python-casacore and numpy are not installed" in text

@@ -23,7 +23,7 @@ def test_the_readme_names_every_command() -> None:
 
 
 def test_the_readme_names_every_tool() -> None:
-    tools = {tool for group in TOOL_GROUPS for tool in group.tools} | {"get_runtime_status"}
+    tools = {tool for group in TOOL_GROUPS for tool in group.tools} | {"runtime_status"}
     for tool in tools:
         assert f"`{tool}`" in README, f"`{tool}` is not in the README"
 

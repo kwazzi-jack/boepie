@@ -557,7 +557,7 @@ label = "the refusal leaves out the other tools disabled with it"
 file = "src/boepie/runtime/refusals.py"
 old = '''    return f" Unavailable for the same reason: {', '.join(others)}."'''
 new = '''    return ""'''
-tests = ["tests/test_availability.py::test_without_casacore_a_measurement_set_tool_refuses_and_says_how_to_fix_it"]
+tests = ["tests/test_availability.py::test_without_stimela_a_stimela_tool_refuses_and_says_how_to_fix_it"]
 
 [[injection]]
 label = "a refused tool is left out of the tool list"
@@ -592,8 +592,8 @@ tests = ["tests/test_availability.py::test_the_server_builds_in_a_fresh_interpre
 [[injection]]
 label = "the status tool is registered only when every group is ready"
 file = "src/boepie/server.py"
-old = "    server.tool(get_runtime_status)\n"
-new = "    if all(isinstance(outcome, GroupReady) for _, outcome in assessed):\n        server.tool(get_runtime_status)\n"
+old = "    server.tool(runtime_status)\n"
+new = "    if all(isinstance(outcome, GroupReady) for _, outcome in assessed):\n        server.tool(runtime_status)\n"
 tests = ["tests/test_runtime_status.py::test_the_status_tool_is_listed_whatever_is_missing"]
 
 [[injection]]
@@ -669,9 +669,9 @@ new = 'f"Cannot run here: importing {module} failed'
 tests = ["tests/stack/test_instructions.py::test_the_block_names_the_words_every_refusal_opens_with"]
 
 [[injection]]
-label = "the block stops naming get_runtime_status"
+label = "the block stops naming runtime_status"
 file = "src/boepie/instructions.py"
-old = "`get_runtime_status` for the whole picture"
+old = "`runtime_status` for the whole picture"
 new = "the status tool for the whole picture"
 tests = ["tests/stack/test_instructions.py::test_every_case_points_to_the_runtime_status"]
 
@@ -832,7 +832,7 @@ tests = ["tests/test_readme.py::test_the_help_says_what_boepie_is_now"]
 [[injection]]
 label = "the README leaves out a tool"
 file = "README.md"
-old = "| `get_runtime_status` | the same report as `boepie doctor` |\n"
+old = "| `runtime_status` | the same report as `boepie doctor` |\n"
 new = ""
 tests = ["tests/test_readme.py::test_the_readme_names_every_tool"]
 
@@ -895,7 +895,7 @@ file = "src/boepie/stimela/configuration.py"
 old = '''        stimela.CONFIG = self.config
 '''
 new = ""
-tests = ["tests/stack/test_stimela_recipes.py::test_get_recipe_docs_finalizes_a_recipe_against_its_own_includes"]
+tests = ["tests/stack/test_stimela_recipes.py::test_recipe_docs_finalizes_a_recipe_against_its_own_includes"]
 
 [[injection]]
 label = "the global config is not restored after finalizing a recipe"
@@ -1010,3 +1010,86 @@ file = "src/boepie/_display.py"
 old = "        # Text(style=...) would make `failure` the base style of everything\n"
 new = "        if _quiet:\n            return\n        # Text(style=...) would make `failure` the base style of everything\n"
 tests = ["tests/test_display.py::test_quiet_never_suppresses_an_error"]
+
+# Step 3b: the reshaped tools (#26, #23).
+
+[[injection]]
+label = "cab_docs gives descriptions when no parameter is named"
+file = "src/boepie/stimela/cabs.py"
+old = "columns or (_NAMED_COLUMNS if params else _SURVEY_COLUMNS)"
+new = "columns or _NAMED_COLUMNS"
+tests = ["tests/stack/test_stimela_cabs.py::test_cab_docs_without_params_gives_types_and_defaults_but_no_descriptions"]
+
+[[injection]]
+label = "cab_docs stops at a cab it does not know"
+file = "src/boepie/stimela/cabs.py"
+old = """            parts.append(f"# error: no cab '{cab}'; list_cabs names the cabs installed")
+            continue"""
+new = """            parts.append(f"# error: no cab '{cab}'; list_cabs names the cabs installed")
+            break"""
+tests = ["tests/stack/test_stimela_cabs.py::test_cab_docs_reports_an_unknown_cab_without_sinking_the_batch"]
+
+[[injection]]
+label = "validate_recipe drops the params it is given"
+file = "src/boepie/stimela/recipe.py"
+old = """        params=_as_text(params),
+        dry_run=True,"""
+new = """        params={},
+        dry_run=True,"""
+tests = [
+    "tests/stack/test_stimela_tools.py::test_validate_recipe_passes_params_to_stimela_as_text",
+    "tests/stack/test_stimela_tools.py::test_a_real_dry_run_fails_without_a_required_param_and_passes_with_it",
+]
+
+[[injection]]
+label = "a boolean param reaches stimela in Python's words"
+file = "src/boepie/stimela/recipe.py"
+old = "(str(value).lower() if isinstance(value, bool) else str(value))"
+new = "str(value)"
+tests = ["tests/stack/test_stimela_tools.py::test_validate_recipe_passes_params_to_stimela_as_text"]
+
+[[injection]]
+label = "a module::path source is checked as a file on disk"
+file = "src/boepie/stimela/recipe.py"
+old = """    if source and "::" in source:"""
+new = """    if False:"""
+tests = ["tests/stack/test_stimela_tools.py::test_a_library_source_is_handed_to_stimela_unchanged_and_runs_here"]
+
+[[injection]]
+label = "an installed recipe runs inside its library's directory"
+file = "src/boepie/stimela/recipe.py"
+old = "return _Target(recipe_yml=str(file), shown=str(file), cwd=Path.cwd())"
+new = "return _Target(recipe_yml=str(file), shown=str(file), cwd=file.parent)"
+tests = ["tests/stack/test_stimela_tools.py::test_without_a_source_an_installed_recipe_is_found_and_runs_here"]
+
+[[injection]]
+label = "a recipe reached only through an include is run from nowhere"
+file = "src/boepie/stimela/recipe.py"
+old = """    if file is None:
+        return ("""
+new = """    if file is None and False:
+        return ("""
+tests = ["tests/stack/test_stimela_tools.py::test_without_a_source_a_recipe_with_no_file_of_its_own_asks_for_the_source"]
+
+[[injection]]
+label = "ms_info without sections answers nothing instead of the summary"
+file = "src/boepie/ms/tools.py"
+old = "requested = list(sections or ([] if values else [_SUMMARY]))"
+new = "requested = list(sections or [])"
+tests = ["tests/stack/test_ms_tools.py::test_ms_info_without_sections_or_values_is_the_summary"]
+
+[[injection]]
+label = "ms_info stops at the first MeasurementSet it cannot read"
+file = "src/boepie/ms/tools.py"
+old = """            parts.append(f"Error: {info}")
+            continue"""
+new = """            parts.append(f"Error: {info}")
+            break"""
+tests = ["tests/stack/test_ms_tools.py::test_ms_info_reports_a_measurement_set_it_cannot_read_on_one_line_and_goes_on"]
+
+[[injection]]
+label = "the block names a tool boepie no longer serves"
+file = "src/boepie/instructions.py"
+old = "1. `ms_info(ms=[...])`: telescope"
+new = "1. `get_ms_summary`: telescope"
+tests = ["tests/stack/test_instructions.py::test_no_case_names_a_tool_or_argument_boepie_no_longer_has"]

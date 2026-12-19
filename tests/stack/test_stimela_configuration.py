@@ -24,7 +24,7 @@ from boepie.stimela.configuration import (
     loaded_config,
 )
 from boepie.stimela.environment import PIPELINE_SOURCES
-from boepie.stimela.recipe import ListRecipesInput, list_recipes
+from boepie.stimela.recipe import list_recipes
 
 RECIPE_YAML = """\
 _include:
@@ -434,7 +434,7 @@ def test_the_skip_is_reported_in_the_tools_own_output(
     """`list_cabs` and `list_recipes` are where an agent learns what exists,
     so a shortened catalogue has to say that it is one."""
     assert "# skipped boepiebrokenlib.recipes::" in list_cabs()
-    assert "# skipped boepiebrokenlib.recipes::" in list_recipes(ListRecipesInput())
+    assert "# skipped boepiebrokenlib.recipes::" in list_recipes()
 
 
 def test_a_skip_reason_is_capped_rather_than_pasted_whole(
