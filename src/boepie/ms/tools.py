@@ -1,17 +1,19 @@
-"""MCP tools for inspecting CASA MeasurementSets.
+"""The MCP tool for inspecting CASA MeasurementSets: `ms_info`.
 
-Thin wrappers around :class:`boepie.ms.MSInfo` that let the AI pull
-structured metadata for one or more MeasurementSets on disk without
-shelling out to casacore directly.
+A thin layer over :class:`boepie.ms.MSInfo`, which reads the subtables and
+bounded samples of the main table. One tool serves the summary, the grouped
+report and the values table, because each MS is loaded once and all three
+are the same exact metadata; sampled statistics of the visibilities are a
+separate tool (step 3c), since the agent should know which it is asking for.
 """
 
 from __future__ import annotations
 
 import fnmatch
 import json
-from typing import Any
+from typing import Annotated, Any
 
-from pydantic import BaseModel, Field
+from pydantic import Field
 
 from boepie._table import write_csv
 from boepie.ms import MSInfo
@@ -39,7 +41,8 @@ _SECTION_ALIASES: dict[str, list[str]] = {
 }
 _DISPLAY_ORDER: list[str] = [group["key"] for group in MSInfo.__display_groups__]
 _ALL_SECTION_KEYS: set[str] = set(_DISPLAY_ORDER)
-_VALID_SECTIONS_HINT = ", ".join([*_SECTION_ALIASES, *_DISPLAY_ORDER])
+_SUMMARY = "summary"
+_VALID_SECTIONS_HINT = ", ".join([_SUMMARY, *_SECTION_ALIASES, *_DISPLAY_ORDER])
 
 
 def _expand_sections(sections: list[str]) -> list[str]:
@@ -90,74 +93,6 @@ def _load(ms_path: str) -> MSInfo | str:
         )
 
 
-def get_ms_summary(ms_path: str) -> str:
-    """Quick-glance report on a MeasurementSet.
-
-    Covers telescope, observation date, antenna and field counts,
-    frequency/bandwidth, available data columns, size on disk, and flagged
-    fraction. Start here to confirm an MS is what you expect before
-    reaching for ``get_ms_info`` or ``get_ms_fields``.
-
-    Returns an F3 report: a title line naming the MS, then key: value lines.
-    """
-    info = _load(ms_path)
-    if isinstance(info, str):
-        return f"Error: {info}"
-    return info.summary_report(title=ms_path)
-
-
-class GetMsInfoInput(BaseModel):
-    ms_path: str = Field(description="Filesystem path to the MeasurementSet directory.")
-    sections: list[str] = Field(
-        default=[],
-        description=(
-            "Section keys or aliases to include; omit or empty for everything. "
-            "Aliases: 'physical' (observation, array, frequency, data_dimensions, "
-            "temporal, spatial, polarization, data_quality, uv_coverage), 'data' "
-            "(data_columns, file_info, software, scan_state). Individual group "
-            "keys are also accepted and may be mixed with aliases."
-        ),
-    )
-
-
-def get_ms_info(input: GetMsInfoInput) -> str:
-    """Inspect selected sections of a MeasurementSet.
-
-    Use for a structured look beyond ``get_ms_summary``: the physical setup
-    (``sections=["physical"]``), file/bookkeeping data (``sections=["data"]``),
-    any individual group key, or a mix of both.
-
-    Returns an F3 report grouped by section; each section's keys are MSInfo
-    field names, the same vocabulary ``get_ms_fields`` uses.
-    """
-    if input.sections:
-        unknown = [
-            key
-            for key in input.sections
-            if key not in _ALL_SECTION_KEYS and key not in _SECTION_ALIASES
-        ]
-        if unknown:
-            return f"Error: unknown section(s) {', '.join(unknown)}. Valid: {_VALID_SECTIONS_HINT}."
-        selected = _expand_sections(input.sections)
-    else:
-        selected = None
-
-    info = _load(input.ms_path)
-    if isinstance(info, str):
-        return f"Error: {info}"
-    return info.to_report(sections=selected, title=input.ms_path)
-
-
-class GetMsFieldsInput(BaseModel):
-    ms_paths: list[str] = Field(description="One or more MeasurementSet paths to query.")
-    fields: list[str] = Field(
-        description=(
-            "MSInfo field names or fnmatch patterns,"
-            " e.g. ['telescope', 'number_of_*', '*frequency*']."
-        )
-    )
-
-
 def _serialise_field_value(value: object) -> str:
     """Flatten one field value to a single CSV cell."""
     if value is None:
@@ -185,48 +120,78 @@ def _expand_field_patterns(patterns: list[str]) -> list[str]:
     return matched
 
 
-def get_ms_fields(input: GetMsFieldsInput) -> str:
-    """Batch lookup of MSInfo field values across one or more MeasurementSets.
-
-    Most token-efficient way to verify or compare many fields across one or
-    more MeasurementSets in a single call. ``fields`` accepts exact MSInfo
-    field names or fnmatch patterns (``["*"]`` for all), matched against both
-    raw fields (``telescope``, ``number_of_antennas``) and computed ones
-    (``observing_frequency_ghz``, ``total_visibilities``,
-    ``angular_resolution_arcsec``).
-
-    Returns a count line followed by a CSV table: ``ms``, ``field``,
-    ``value``. An MS path that fails to load is reported on its own
-    ``# error`` line before the count line instead of sinking the batch; a
-    pattern that matches nothing is silently skipped.
-
-    Example:
-      ms_paths: ["obs1.ms", "obs2.ms"]
-      fields: ["telescope", "observing_frequency_ghz", "number_of_*"]
-    """
-    field_columns = _expand_field_patterns(input.fields)
-    columns = ["ms", "field", "value"]
-
+def _values_table(loaded: list[tuple[str, MSInfo | str]], patterns: list[str]) -> str:
+    """One CSV of the named values across every MS; an unreadable MS is an `# error` line."""
+    names = _expand_field_patterns(patterns)
     rows: list[dict[str, Any]] = []
     errors: list[str] = []
-    shown_ms: set[str] = set()
-
-    for ms_path in input.ms_paths:
-        info = _load(ms_path)
+    shown: set[str] = set()
+    for ms_path, info in loaded:
         if isinstance(info, str):
             errors.append(f"# error: {ms_path}: {info}")
             continue
+        for name in names:
+            value = _serialise_field_value(getattr(info, name, None))
+            rows.append({"ms": ms_path, "name": name, "value": value})
+        if names:
+            shown.add(ms_path)
+    count_line = f"# showing {len(rows)} values across {len(shown)} ms"
+    return "\n".join([*errors, count_line, write_csv(rows, ["ms", "name", "value"])])
 
-        for field_name in field_columns:
-            rows.append(
-                {
-                    "ms": ms_path,
-                    "field": field_name,
-                    "value": _serialise_field_value(getattr(info, field_name, None)),
-                }
-            )
-        if field_columns:
-            shown_ms.add(ms_path)
 
-    count_line = f"# showing {len(rows)} fields across {len(shown_ms)} ms"
-    return "\n".join([*errors, count_line, write_csv(rows, columns)])
+def ms_info(
+    ms: Annotated[list[str], Field(description="MeasurementSet paths, one or more.")],
+    sections: Annotated[
+        list[str] | None, Field(description="Sections below; omit for the summary.")
+    ] = None,
+    values: Annotated[
+        list[str] | None,
+        Field(description="Value names or fnmatch patterns ('number_of_*'), as one CSV."),
+    ] = None,
+) -> str:
+    """Exact metadata of MeasurementSets, read from their subtables.
+
+    Sections, mixable:
+    summary - telescope, date, antennas, fields, frequency, columns, size, flags
+    physical - all nine groups below from observation to uv_coverage
+    data - data_columns, scan_state, file_info, software
+    observation - telescope, observer, project, date, id
+    array - antennas, their names, baselines
+    frequency - centre, channel width, bandwidth, channels, spectral windows
+    data_dimensions - rows, correlations, timesteps, visibilities
+    temporal - time range, integration, duration
+    spatial - phase centre, field names
+    polarization - correlation and Stokes types
+    data_quality - flagged fraction, flags by antenna
+    uv_coverage - baseline lengths, uv range, resolution
+    data_columns - which columns exist and hold data
+    scan_state - scans, intents, states
+    file_info - size on disk, dates
+    software - CASA version, history
+
+    ``values`` takes the names the sections show and answers CSV
+    ``ms,name,value``. An MS that cannot be read is one ``Error`` line.
+    """
+    requested = list(sections or ([] if values else [_SUMMARY]))
+    unknown = [
+        key
+        for key in requested
+        if key != _SUMMARY and key not in _ALL_SECTION_KEYS and key not in _SECTION_ALIASES
+    ]
+    if unknown:
+        return f"Error: unknown section(s) {', '.join(unknown)}. Valid: {_VALID_SECTIONS_HINT}."
+    groups = _expand_sections([key for key in requested if key != _SUMMARY])
+
+    loaded = [(ms_path, _load(ms_path)) for ms_path in ms]
+    parts: list[str] = []
+    for ms_path, info in loaded if requested else []:
+        if isinstance(info, str):
+            parts.append(f"Error: {info}")
+            continue
+        if _SUMMARY in requested:
+            parts.append(info.summary_report(title=ms_path))
+        if groups:
+            parts.append(info.to_report(sections=groups, title=ms_path))
+    if values:
+        parts.append(_values_table(loaded, values))
+    return "\n\n".join(parts)

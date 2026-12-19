@@ -19,9 +19,7 @@ def test_doctor_succeeds_and_reports_each_version_when_everything_is_installed()
         expected = f"{distribution}: {version(distribution)}"
         assert any(line == expected or line.startswith(f"{expected} (") for line in lines)
     assert any(line.startswith("stimela tools: available (list_cabs,") for line in lines)
-    assert any(
-        line.startswith("measurement_set tools: available (get_ms_summary,") for line in lines
-    )
+    assert any(line.startswith("measurement_set tools: available (ms_info)") for line in lines)
 
 
 def test_doctor_names_the_forks_this_environment_holds_and_finds_no_known_problem() -> None:

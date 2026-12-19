@@ -2,7 +2,7 @@
 
 F1 (`design/interface-spec.md`) is the table of homogeneous records: a count
 line followed by CSV with a header row, emitted by `list_cabs`,
-`get_cab_params` and `get_ms_fields`. CSV rather than markdown because the
+`cab_docs` and `ms_info`'s values. CSV rather than markdown because the
 header amortises the field names across N rows instead of repeating them per
 row - which matters, since every line here is paid on every call of every
 session.

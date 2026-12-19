@@ -336,7 +336,7 @@ async def test_the_status_tool_reports_the_pre_releases_of_its_own_environment(
         lambda: [InstalledVersion("numpy", "2.6.0rc1"), InstalledVersion("click", "8.5.1")],
     )
     async with Client(create_server(groups=())) as client:
-        result = await client.call_tool("get_runtime_status", {})
+        result = await client.call_tool("runtime_status", {})
     text = "\n".join(str(getattr(block, "text", "")) for block in result.content)
 
     section = text.split("\npre-releases\n", 1)[1]

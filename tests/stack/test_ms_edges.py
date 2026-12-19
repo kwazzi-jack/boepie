@@ -13,13 +13,7 @@ import pytest
 from casacore.tables import default_ms, makearrcoldesc, maketabdesc, table
 
 from boepie.ms.extraction import read_antenna_table
-from boepie.ms.tools import (
-    GetMsFieldsInput,
-    GetMsInfoInput,
-    get_ms_fields,
-    get_ms_info,
-    get_ms_summary,
-)
+from boepie.ms.tools import ms_info
 
 _ROWS = 12_000
 _CHANNELS = 4
@@ -50,7 +44,7 @@ def empty_ms(tmp_path: Path) -> Path:
 
 
 def test_the_summary_of_an_empty_ms_says_it_is_empty(empty_ms: Path) -> None:
-    text = get_ms_summary(str(empty_ms))
+    text = ms_info([str(empty_ms)])
 
     assert "no rows" in text
     assert "not iterable" not in text
@@ -58,14 +52,14 @@ def test_the_summary_of_an_empty_ms_says_it_is_empty(empty_ms: Path) -> None:
 
 
 def test_the_info_of_an_empty_ms_says_it_is_empty(empty_ms: Path) -> None:
-    text = get_ms_info(GetMsInfoInput(ms_path=str(empty_ms)))
+    text = ms_info(ms=[str(empty_ms)], sections=["physical", "data"])
 
     assert "no rows" in text
     assert "Check the path" not in text
 
 
 def test_an_empty_ms_in_a_batch_is_one_error_line_saying_so(empty_ms: Path) -> None:
-    text = get_ms_fields(GetMsFieldsInput(ms_paths=[str(empty_ms)], fields=["telescope"]))
+    text = ms_info(ms=[str(empty_ms)], values=["telescope"])
 
     assert "no rows" in text
     assert "Check the path" not in text
@@ -75,7 +69,7 @@ def test_an_empty_antenna_table_is_zero_antennas_not_a_crash(tmp_path: Path) -> 
     path = tmp_path / "no-antennas.ms"
     _with_data_column(path, 10)
 
-    summary = get_ms_summary(str(path))
+    summary = ms_info([str(path)])
 
     assert not summary.startswith("Error"), summary
     assert read_antenna_table(path)["array_center"] is None
@@ -112,7 +106,7 @@ def _value_of(report: str, key: str) -> str:
 
 
 def test_data_that_starts_late_is_found_nonzero(late_data_ms: Path) -> None:
-    report = get_ms_info(GetMsInfoInput(ms_path=str(late_data_ms), sections=["data_columns"]))
+    report = ms_info(ms=[str(late_data_ms)], sections=["data_columns"])
 
     assert "DATA" in _value_of(report, "nonzero_data_columns").split(", ")
 
@@ -120,7 +114,7 @@ def test_data_that_starts_late_is_found_nonzero(late_data_ms: Path) -> None:
 def test_the_column_info_is_words_with_its_shape_and_how_it_was_sampled(
     late_data_ms: Path,
 ) -> None:
-    report = get_ms_info(GetMsInfoInput(ms_path=str(late_data_ms), sections=["data_columns"]))
+    report = ms_info(ms=[str(late_data_ms)], sections=["data_columns"])
     value = _value_of(report, "data_column_info")
 
     assert "np.int64" not in value
@@ -134,7 +128,7 @@ def test_an_all_zero_column_says_how_many_rows_were_read(tmp_path: Path) -> None
     _with_data_column(path, _ROWS)
     _add_antennas(path)
 
-    report = get_ms_info(GetMsInfoInput(ms_path=str(path), sections=["data_columns"]))
+    report = ms_info(ms=[str(path)], sections=["data_columns"])
 
     assert f"all zero (read 64 of {_ROWS} rows across the table)" in report
     # An empty list is left out of the report altogether.

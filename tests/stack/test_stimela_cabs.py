@@ -17,16 +17,7 @@ import itertools
 import pytest
 
 from boepie.stimela import cabs
-from boepie.stimela.cabs import (
-    CabParamSpec,
-    GetCabDocsInput,
-    GetCabParamsInput,
-    GetCabSchemaInput,
-    get_cab_docs,
-    get_cab_params,
-    get_cab_schema,
-    list_cabs,
-)
+from boepie.stimela.cabs import cab_docs, list_cabs
 from boepie.stimela.configuration import LoadedConfig, loaded_config
 from boepie.stimela.runner import load_cab_schema
 
@@ -161,48 +152,75 @@ def test_list_cabs_reports_the_full_catalogue():
     assert "quartical" in output
 
 
-def test_get_cab_schema_reports_an_unknown_cab_without_raising():
-    output = get_cab_schema(GetCabSchemaInput(cab_name="no-such-cab"))
-    assert output.startswith("Error:")
-    assert "list_cabs" in output
+def _block(answer: str, heading: str) -> list[str]:
+    """The CSV lines under one `# <cab> <section>` heading, up to the next heading."""
+    lines = answer.splitlines()
+    start = next(index for index, line in enumerate(lines) if line.startswith(heading))
+    block: list[str] = []
+    for line in lines[start + 1 :]:
+        if line.startswith("#"):
+            break
+        if line:
+            block.append(line)
+    return block
 
 
-def test_get_cab_docs_restricted_to_params_returns_only_those():
-    output = get_cab_docs(GetCabDocsInput(cab_name="wsclean", params=["ms", "niter"]))
-    assert "ms" in output
-    assert "niter" in output
-    assert "auto-threshold" not in output
+def test_cab_docs_without_params_gives_types_and_defaults_but_no_descriptions():
+    answer = cab_docs(cabs=["wsclean"])
+    block = _block(answer, "# wsclean inputs")
+    assert block[0] == "param,dtype,required,default"
+    assert any(line.startswith("niter,") for line in block)
 
 
-def test_get_cab_docs_reaches_a_nested_param_by_its_dotted_name():
-    output = get_cab_docs(GetCabDocsInput(cab_name="quartical", params=["input_ms.path"]))
-    assert "input_ms.path" in output
+def test_cab_docs_with_params_adds_choices_and_descriptions_for_only_those():
+    answer = cab_docs(cabs=["wsclean"], params=["ms", "niter"])
+    block = _block(answer, "# wsclean inputs")
+    assert block[0] == "param,dtype,required,default,choices,info"
+    assert sorted(line.split(",")[0] for line in block[1:]) == ["ms", "niter"]
 
 
-def test_get_cab_params_reports_category_rather_than_a_null_examples_column():
-    output = get_cab_params(
-        GetCabParamsInput(
-            fields=["dtype", "category"],
-            cabs={"wsclean": CabParamSpec(section="inputs", params=["ms"])},
-        )
-    )
-    assert "cab,section,param,dtype,category" in output
-    assert "examples" not in output
-    assert "wsclean,inputs,ms," in output
+def test_cab_docs_columns_replace_the_defaults():
+    answer = cab_docs(cabs=["wsclean"], params=["ms"], columns=["dtype", "category"])
+    assert _block(answer, "# wsclean inputs")[0] == "param,dtype,category"
 
 
-def test_get_cab_params_reports_a_bad_cab_without_sinking_the_batch():
-    output = get_cab_params(
-        GetCabParamsInput(
-            fields=["dtype"],
-            cabs={
-                "no-such-cab": CabParamSpec(section="inputs", params=["*"]),
-                "wsclean": CabParamSpec(section="inputs", params=["ms"]),
-            },
-        )
-    )
-    assert "# error: no cab 'no-such-cab'" in output
-    assert "wsclean,inputs,ms" in output
+def test_cab_docs_names_the_cab_once_per_block_not_on_every_row():
+    answer = cab_docs(cabs=["wsclean"])
+    assert not any(line.startswith("wsclean,") for line in answer.splitlines())
+
+
+def test_cab_docs_reaches_a_nested_param_by_its_dotted_name():
+    answer = cab_docs(cabs=["quartical"], params=["input_ms.path"])
+    assert any(line.startswith("input_ms.path,") for line in answer.splitlines())
+
+
+def test_cab_docs_answers_several_cabs_in_one_call():
+    answer = cab_docs(cabs=["wsclean", "quartical"], params=["*ms*"], section="inputs")
+    assert _block(answer, "# wsclean inputs")
+    assert _block(answer, "# quartical inputs")
+
+
+def test_cab_docs_section_outputs_leaves_the_inputs_out():
+    answer = cab_docs(cabs=["wsclean"], section="outputs")
+    assert "# wsclean outputs" in answer
+    assert "# wsclean inputs" not in answer
+
+
+def test_cab_docs_reports_an_unknown_cab_without_sinking_the_batch():
+    answer = cab_docs(cabs=["no-such-cab", "wsclean"], params=["ms"])
+    assert "# error: no cab 'no-such-cab'; list_cabs names the cabs installed" in answer
+    assert "# wsclean inputs" in answer, answer
+    assert any(line.startswith("ms,") for line in _block(answer, "# wsclean inputs"))
+
+
+def test_cab_docs_says_when_a_pattern_matches_nothing():
+    answer = cab_docs(cabs=["wsclean"], params=["no-such-param-*"])
+    assert answer == "# wsclean: no parameter matches no-such-param-*"
+
+
+def test_cab_docs_says_nothing_of_a_section_the_named_params_are_not_in():
+    answer = cab_docs(cabs=["wsclean"], params=["niter"])
+    assert "outputs" not in answer
 
 
 def test_an_empty_catalogue_names_the_variable_that_configures_it(

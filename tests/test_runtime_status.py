@@ -1,4 +1,4 @@
-"""get_runtime_status and boepie doctor: one report on the environment boepie runs in.
+"""runtime_status and boepie doctor: one report on the environment boepie runs in.
 
 Packages are hidden through `sys.modules`, as in `test_availability.py`, so
 these run in the CI job without the stack too. Where a test depends on
@@ -24,7 +24,7 @@ from boepie.server import create_server
 async def _status(server_groups: tuple[ToolGroup, ...] | None = None) -> str:
     server = create_server() if server_groups is None else create_server(groups=server_groups)
     async with Client(server) as client:
-        result = await client.call_tool("get_runtime_status", {})
+        result = await client.call_tool("runtime_status", {})
     return "\n".join(str(getattr(block, "text", block)) for block in result.content)
 
 
@@ -43,7 +43,7 @@ async def test_the_status_tool_is_listed_whatever_is_missing(
     async with Client(create_server()) as client:
         names = {tool.name for tool in await client.list_tools()}
 
-    assert "get_runtime_status" in names
+    assert "runtime_status" in names
 
 
 async def test_the_report_names_the_environment_boepie_runs_in() -> None:

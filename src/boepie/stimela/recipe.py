@@ -1,8 +1,8 @@
 """MCP tools for discovering, inspecting, validating and running stimela recipes.
 
-Discovery and inspection (`list_recipes`, `get_recipe_docs`) read the same
+Discovery and inspection (`list_recipes`, `recipe_docs`) read the same
 resolved config the cab tools do - the libraries named by
-`pipeline.sources`, optionally with one `recipe_file` layered on top for
+`pipeline.sources`, optionally with one `source` file layered on top for
 the recipe the user is actually working on. That split is deliberate:
 libraries are stable for a session and cost ten seconds to load, so they
 are cached; a recipe file changes between calls and is merged into a copy
@@ -30,11 +30,11 @@ whenever they need more detail than the inline tail provides.
 from __future__ import annotations
 
 import fnmatch
-import tempfile
+from dataclasses import dataclass
 from pathlib import Path
-from typing import Literal
+from typing import Annotated, Literal
 
-from pydantic import BaseModel, Field, model_validator
+from pydantic import Field
 
 from boepie._table import write_csv
 from boepie.stimela.configuration import (
@@ -107,11 +107,6 @@ def _clean_lines(text: str) -> list[str]:
     return cleaned
 
 
-def _clean(text: str) -> str:
-    """Return ``text`` with per-line trailing whitespace stripped."""
-    return "\n".join(_clean_lines(text))
-
-
 def _tail(text: str, max_lines: int) -> str:
     """Return the last ``max_lines`` lines of ``text`` with an omission marker."""
     lines = _clean_lines(text)
@@ -139,42 +134,31 @@ def _format_log_paths(log_paths: list[Path]) -> str:
 
 
 _SOURCE_HELP = (
-    "One extra place to read recipes from, on top of the libraries boepie "
-    "already found installed. Normally a path to a recipe YAML file you are "
-    "working on. Omit it unless you have such a file: installed libraries "
-    "are discovered automatically and are already included."
+    "A recipe file path, or `module::path` in an installed library. Omit it for "
+    "recipes the installed libraries define: they are found automatically."
 )
 
 _RECIPE_DETAIL_HELP = (
-    "How much of the recipe's schema to include, as stimela's own parameter "
-    "categories: 'required', 'optional' (the default), 'implicit', "
-    "'obscure', 'hidden'. A recipe promotes every unset step parameter to "
-    "its own inputs, so the higher levels get large quickly."
+    "Parameter ceiling, stimela's own categories: required, optional (default), "
+    "implicit, obscure, hidden. A recipe promotes its steps' unmet requirements, "
+    "so the higher levels get large quickly."
 )
 
-
-class ListRecipesInput(BaseModel):
-    source: str = Field(default="", description=_SOURCE_HELP)
-    pattern: str = Field(
-        default="",
-        description="fnmatch pattern to narrow the list, e.g. '*selfcal*'. Omit for all.",
-    )
+type Source = Annotated[str, Field(description=_SOURCE_HELP)]
 
 
-def list_recipes(input: ListRecipesInput) -> str:
-    """List the stimela recipes available to boepie.
+def list_recipes(
+    source: Source = "",
+    pattern: Annotated[str, Field(description="fnmatch pattern, e.g. '*selfcal*'.")] = "",
+) -> str:
+    """List the stimela recipes the installed libraries define, plus any in ``source``.
 
-    Every stimela library installed alongside boepie is included
-    automatically - you do not need to name one. Use this before
-    ``get_recipe_docs`` the way you use ``list_cabs`` before
-    ``get_cab_schema``, then pass a name straight to ``get_recipe_docs``.
-
-    Returns a count line followed by a CSV table of ``recipe``,
-    ``description``, ``origin``, where ``origin`` names the library or file
-    the recipe was written in.
+    Answers a count line, then CSV ``recipe,description,origin``, where
+    ``origin`` is the library or file the recipe was written in. Pass a
+    name to ``recipe_docs``.
     """
     try:
-        config = loaded_config(input.source or None)
+        config = loaded_config(source or None)
     except StimelaConfigError as error:
         return f"Error: {error}"
 
@@ -190,10 +174,10 @@ def list_recipes(input: ListRecipesInput) -> str:
             f"source=<path to a recipe .yml> to read one from disk."
         )
 
-    if input.pattern:
-        names = fnmatch.filter(names, input.pattern)
+    if pattern:
+        names = fnmatch.filter(names, pattern)
         if not names:
-            return skipped + f"No recipes match the pattern '{input.pattern}'."
+            return skipped + f"No recipes match the pattern '{pattern}'."
 
     origins = config.recipe_origins()
     rows = [
@@ -208,52 +192,42 @@ def list_recipes(input: ListRecipesInput) -> str:
     return skipped + header + write_csv(rows, ["recipe", "description", "origin"])
 
 
-class GetRecipeDocsInput(BaseModel):
-    recipe_name: str = Field(description="Recipe name as list_recipes reports it, e.g. 'selfcal'.")
-    source: str = Field(default="", description=_SOURCE_HELP)
-    detail: DetailLevel = Field(default=DEFAULT_DETAIL, description=_RECIPE_DETAIL_HELP)
-    raw: bool = Field(
-        default=False,
-        description=(
-            "Return the recipe's YAML source verbatim instead of the "
-            "structured summary. Use it to see how a recipe is actually "
-            "written - step ordering, substitutions, `_use` references - "
-            "which the summary does not show."
-        ),
-    )
+def recipe_docs(
+    recipe: Annotated[str, Field(description="Recipe name as list_recipes gives it.")],
+    source: Source = "",
+    detail: Annotated[DetailLevel, Field(description=_RECIPE_DETAIL_HELP)] = DEFAULT_DETAIL,
+    raw: Annotated[
+        bool, Field(description="Answer the YAML file the recipe is written in instead.")
+    ] = False,
+) -> str:
+    """Document a recipe: its inputs, outputs and steps in order, or its YAML.
 
-
-def get_recipe_docs(input: GetRecipeDocsInput) -> str:
-    """Get a recipe's inputs, outputs and steps - or its raw YAML.
-
-    The default is a structured summary: the recipe's own parameters, then
-    each step in order with the cab or sub-recipe it runs. Pass ``raw=True``
-    for the YAML file the recipe was written in, when you need to see the
-    wiring between steps rather than the schema.
-
-    Returns a text report, or the file's contents when ``raw`` is set.
+    The summary gives the recipe's parameters, including each step's unmet
+    requirement promoted to ``{step}.{param}``, then every step with the
+    cab or sub-recipe it runs. ``raw`` shows the wiring between steps
+    (substitutions, ``_use``) that the summary does not.
     """
     try:
-        config = loaded_config(input.source or None)
+        config = loaded_config(source or None)
     except StimelaConfigError as error:
         return f"Error: {error}"
 
-    if input.recipe_name not in config.config.lib.recipes:
+    if recipe not in config.config.lib.recipes:
         known = ", ".join(config.recipe_names_all()) or "none"
         return (
-            f"Error: unknown recipe '{input.recipe_name}'. Available: {known}. "
+            f"Error: unknown recipe '{recipe}'. Available: {known}. "
             f"Call list_recipes, or pass source=<path> if it lives in a file."
         )
 
-    if input.raw:
-        return _raw_recipe(config, input.recipe_name)
+    if raw:
+        return _raw_recipe(config, recipe)
 
     try:
-        schema = load_recipe_schema(input.recipe_name, detail=input.detail, config=config)
+        schema = load_recipe_schema(recipe, detail=detail, config=config)
     except (ValueError, StimelaConfigError) as error:
         return f"Error: {error}"
 
-    return "\n".join([schema.to_compact(), "", _format_steps(config, input.recipe_name)])
+    return "\n".join([schema.to_compact(), "", _format_steps(config, recipe)])
 
 
 def _origin_label(path: Path | None) -> str:
@@ -294,7 +268,7 @@ def _raw_recipe(config: LoadedConfig, recipe_name: str) -> str:
         return (
             f"Error: could not locate the YAML file defining '{recipe_name}'. "
             f"It was probably reached through an `_include` rather than "
-            f"declared directly in a source file. Call get_recipe_docs "
+            f"declared directly in a source file. Call recipe_docs "
             f"without raw=True for the structured summary."
         )
     try:
@@ -324,163 +298,98 @@ def _format_steps(config: LoadedConfig, recipe_name: str) -> str:
     return "\n".join(lines)
 
 
-class ValidateRecipeInput(BaseModel):
-    recipe_path: str = Field(
-        default="",
-        description=(
-            "Path to an existing recipe YAML file to validate in place. Preferred as "
-            "soon as the recipe grows past a handful of lines."
-        ),
-    )
-    yaml_content: str = Field(
-        default="",
-        description=(
-            "Inline YAML content, written to a temp file before validation."
-            " Use only for tiny recipes."
-        ),
-    )
-    recipe_name: str = Field(
-        default="", description="Recipe name to select, if the file defines more than one."
-    )
+type ParamValue = str | int | float | bool
+type Params = Annotated[
+    dict[str, ParamValue] | None,
+    Field(description="Recipe inputs as name: value, e.g. {'ms': 'obs.ms', 'niter': 1000}."),
+]
 
-    @model_validator(mode="after")
-    def _exactly_one_source(self) -> ValidateRecipeInput:
-        if bool(self.recipe_path) == bool(self.yaml_content):
-            raise ValueError("Provide exactly one of 'recipe_path' or 'yaml_content'.")
-        return self
+_RECIPE_HELP = "Recipe name; optional when `source` is a file defining one recipe."
 
 
-def validate_recipe(input: ValidateRecipeInput) -> str:
-    """Validate a stimela recipe via ``stimela run --dry-run``.
+@dataclass(frozen=True)
+class _Target:
+    """What `stimela run` is given, and where it runs and writes its logs."""
 
-    Checks cab names, parameter names, and required parameters. Does not
-    check input file existence, ``{substitution}`` resolvability, or
-    container availability - see the ``not checked`` line in the response.
-    Use the Read tool on any reported log paths for full per-step detail.
+    recipe_yml: str
+    shown: str
+    cwd: Path
+
+
+def _target(recipe: str, source: str) -> _Target | str:
+    """Resolve a recipe and source to what `stimela run` is given, or a one-line error.
+
+    A file runs in its own directory, as it would from the user's terminal.
+    A `module::path` source is stimela's own notation (its
+    `resolve_recipe_files` reads it), so it is passed through, and a recipe
+    named with no source is found in the installed libraries. Neither of
+    those two runs in the library's directory: that is inside the
+    environment, and stimela writes its logs and outputs where it runs.
     """
-    if input.recipe_path:
-        given_path = input.recipe_path
-        resolved_path = Path(given_path)
-        if not resolved_path.is_file():
-            return f"Error: recipe file not found: {given_path}. Check the path and try again."
-
-        yaml_path = resolved_path.resolve()
-        log_dir = yaml_path.parent
-
-        result = stimela_run(
-            recipe_yml=str(yaml_path),
-            recipe_name=input.recipe_name,
-            dry_run=True,
-            cwd=str(log_dir),
+    if source and "::" in source:
+        return _Target(recipe_yml=source, shown=source, cwd=Path.cwd())
+    if source:
+        path = Path(source)
+        if not path.is_file():
+            return f"Error: recipe file not found: {source}. Check the path and try again."
+        resolved = path.resolve()
+        return _Target(recipe_yml=str(resolved), shown=source, cwd=resolved.parent)
+    if not recipe:
+        return "Error: name a recipe, a source, or both. list_recipes names the recipes installed."
+    config = loaded_config()
+    if recipe not in config.recipe_names_all():
+        return f"Error: unknown recipe '{recipe}'. list_recipes names the recipes installed."
+    file = config.recipe_source_file(recipe)
+    if file is None:
+        return (
+            f"Error: recipe '{recipe}' has no file of its own (it is probably reached "
+            f"through an `_include`). Pass source=<the file that includes it>."
         )
-        log_paths = find_recipe_logs(log_dir)
-
-        if result.ok:
-            return "\n".join(
-                [
-                    "SCHEMA-OK",
-                    f"recipe: {given_path}",
-                    _SCHEMA_OK_CHECKED,
-                    _SCHEMA_OK_NOT_CHECKED,
-                    "",
-                    _format_log_paths(log_paths),
-                    "",
-                    f"Output tail:\n{_tail(result.stdout, _SUCCESS_TAIL_LINES)}",
-                ]
-            )
-        error_body = result.stderr or result.stdout
-        return "\n".join(
-            [
-                f"FAILED (exit code {result.returncode})",
-                f"recipe: {given_path}",
-                "",
-                f"Error tail:\n{_tail(error_body, _ERROR_TAIL_LINES)}",
-                "",
-                _format_log_paths(log_paths),
-            ]
-        )
-
-    # yaml_content mode: use a temp dir so the log files stimela emits land
-    # beside the temporary recipe instead of polluting the caller's working
-    # directory. The directory is cleaned up on exit, so there are no log
-    # paths to report - the output is already clean thanks to --boring.
-    with tempfile.TemporaryDirectory(prefix="boepie-validate-") as temp_dir:
-        temp_recipe = Path(temp_dir) / "recipe.yml"
-        temp_recipe.write_text(input.yaml_content)
-        result = stimela_run(
-            recipe_yml=str(temp_recipe),
-            recipe_name=input.recipe_name,
-            dry_run=True,
-            cwd=temp_dir,
-        )
-        recipe_lines = [f"recipe: {input.recipe_name}"] if input.recipe_name else []
-        if result.ok:
-            return "\n".join(
-                [
-                    "SCHEMA-OK",
-                    *recipe_lines,
-                    _SCHEMA_OK_CHECKED,
-                    _SCHEMA_OK_NOT_CHECKED,
-                    "",
-                    _clean(result.stdout),
-                ]
-            )
-        error_body = result.stderr or result.stdout
-        return "\n".join(
-            [
-                f"FAILED (exit code {result.returncode})",
-                *recipe_lines,
-                "",
-                _clean(error_body),
-            ]
-        )
+    return _Target(recipe_yml=str(file), shown=str(file), cwd=Path.cwd())
 
 
-class RunRecipeInput(BaseModel):
-    recipe_path: str = Field(description="Path to the recipe YAML file on disk.")
-    recipe_name: str = Field(
-        default="", description="Recipe name to select, if the file defines more than one."
-    )
-    params: dict[str, str] | None = Field(
-        default=None, description="Parameter overrides as key=value pairs."
-    )
-    backend: Literal["native", "singularity", "kube"] = Field(
-        default="native", description="Execution backend."
-    )
+def _as_text(params: dict[str, ParamValue] | None) -> dict[str, str]:
+    """Params as stimela's command line takes them: `key=value`, booleans in YAML's words."""
+    return {
+        key: (str(value).lower() if isinstance(value, bool) else str(value))
+        for key, value in (params or {}).items()
+    }
 
 
-def run_recipe(input: RunRecipeInput) -> str:
-    """Execute a stimela recipe from a YAML file.
+def _heading(recipe: str, target: _Target) -> list[str]:
+    return [*([f"recipe: {recipe}"] if recipe else []), f"source: {target.shown}"]
 
-    Call ``validate_recipe`` first to catch cab/parameter/config errors
-    before spending time on execution. No timeout is enforced, since real
-    pipelines can run for hours. Use the Read tool on any reported log
-    paths for full per-step detail.
+
+def validate_recipe(
+    recipe: Annotated[str, Field(description=_RECIPE_HELP)] = "",
+    source: Source = "",
+    params: Params = None,
+) -> str:
+    """Validate a recipe with ``stimela run --dry-run``, with the inputs you would run it with.
+
+    Checks cab names, parameter names and required parameters. Does not
+    check that input files exist, that ``{substitution}`` expressions
+    resolve, or that containers are available: the answer says so. Read
+    the log paths it gives for per-step detail.
     """
-    given_path = input.recipe_path
-    path = Path(given_path)
-    if not path.is_file():
-        return f"Error: recipe file not found: {given_path}. Check the path and try again."
-
-    resolved = path.resolve()
-    log_dir = resolved.parent
-
+    target = _target(recipe, source)
+    if isinstance(target, str):
+        return target
     result = stimela_run(
-        recipe_yml=str(resolved),
-        recipe_name=input.recipe_name,
-        params=input.params,
-        backend=input.backend,
-        cwd=str(log_dir),
-        timeout=None,
+        recipe_yml=target.recipe_yml,
+        recipe_name=recipe,
+        params=_as_text(params),
+        dry_run=True,
+        cwd=str(target.cwd),
     )
-    log_paths = find_recipe_logs(log_dir)
-
+    log_paths = find_recipe_logs(target.cwd)
     if result.ok:
         return "\n".join(
             [
-                "OK",
-                f"recipe: {given_path}",
-                f"backend: {input.backend}",
+                "SCHEMA-OK",
+                *_heading(recipe, target),
+                _SCHEMA_OK_CHECKED,
+                _SCHEMA_OK_NOT_CHECKED,
                 "",
                 _format_log_paths(log_paths),
                 "",
@@ -491,8 +400,56 @@ def run_recipe(input: RunRecipeInput) -> str:
     return "\n".join(
         [
             f"FAILED (exit code {result.returncode})",
-            f"recipe: {given_path}",
-            f"backend: {input.backend}",
+            *_heading(recipe, target),
+            "",
+            f"Error tail:\n{_tail(error_body, _ERROR_TAIL_LINES)}",
+            "",
+            _format_log_paths(log_paths),
+        ]
+    )
+
+
+def run_recipe(
+    recipe: Annotated[str, Field(description=_RECIPE_HELP)] = "",
+    source: Source = "",
+    params: Params = None,
+    backend: Literal["native", "singularity", "kube"] = "native",
+) -> str:
+    """Run a recipe with ``stimela run``, only after ``validate_recipe`` passes.
+
+    No timeout: a pipeline can run for hours. Read the log paths it gives
+    for per-step detail.
+    """
+    target = _target(recipe, source)
+    if isinstance(target, str):
+        return target
+    result = stimela_run(
+        recipe_yml=target.recipe_yml,
+        recipe_name=recipe,
+        params=_as_text(params),
+        backend=backend,
+        cwd=str(target.cwd),
+        timeout=None,
+    )
+    log_paths = find_recipe_logs(target.cwd)
+    if result.ok:
+        return "\n".join(
+            [
+                "OK",
+                *_heading(recipe, target),
+                f"backend: {backend}",
+                "",
+                _format_log_paths(log_paths),
+                "",
+                f"Output tail:\n{_tail(result.stdout, _SUCCESS_TAIL_LINES)}",
+            ]
+        )
+    error_body = result.stderr or result.stdout
+    return "\n".join(
+        [
+            f"FAILED (exit code {result.returncode})",
+            *_heading(recipe, target),
+            f"backend: {backend}",
             "",
             f"Error tail:\n{_tail(error_body, _ERROR_TAIL_LINES)}",
             "",

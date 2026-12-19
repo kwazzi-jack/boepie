@@ -1,6 +1,6 @@
 """The runtime report: what boepie runs in, and which of its tools can answer.
 
-One text, served as the MCP tool `get_runtime_status` and printed by
+One text, served as the MCP tool `runtime_status` and printed by
 `boepie doctor`. It is built from the same group outcomes the server
 registered its tools from, so the report and the tools cannot disagree.
 

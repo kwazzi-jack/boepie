@@ -8,15 +8,16 @@ appear flattened - `input_ms.path`, not an opaque `input_ms` mapping.
 Parameter volume is the thing to watch: cult-cargo's `wsclean` alone
 declares 171 inputs. Hence the `detail` ceiling (stimela's own
 `ParameterCategory`, defaulting to `optional` exactly as `stimela doc`
-does) and `get_cab_docs`'s `params` filter.
+does) and `cab_docs`'s `params` filter and its default columns.
 """
 
 from __future__ import annotations
 
 import fnmatch
-from typing import Any, Literal
+from collections.abc import Sequence
+from typing import Annotated, Literal
 
-from pydantic import BaseModel, Field
+from pydantic import Field
 
 from boepie._table import write_csv
 from boepie.stimela.configuration import (
@@ -33,36 +34,25 @@ from boepie.stimela.runner import (
     load_cab_schema,
 )
 
-# Canonical field order for get_cab_params output. No "examples": scabha
-# parameters do not carry any, and the column was emitting a literal "null"
-# on every row.
-_AVAILABLE_FIELDS: list[str] = [
-    "dtype",
-    "info",
-    "required",
-    "default",
-    "choices",
-    "writable",
-    "category",
-]
+type Column = Literal["dtype", "required", "default", "choices", "info", "writable", "category"]
+
+# Without `params` the caller is surveying a cab, and descriptions are most
+# of the cost: on wsclean's 171 inputs they take the table from about 8 to
+# about 27 thousand characters. Naming parameters means they are wanted.
+_SURVEY_COLUMNS: tuple[Column, ...] = ("dtype", "required", "default")
+_NAMED_COLUMNS: tuple[Column, ...] = ("dtype", "required", "default", "choices", "info")
 
 _DETAIL_HELP = (
-    "How much of the schema to include, as stimela's own parameter "
-    "categories: 'required' is required inputs only, 'optional' (the "
-    "default, and what `stimela doc` shows) adds everything settable, "
-    "'implicit' adds parameters the cab fills in itself, 'obscure' and "
-    "'hidden' add the rest."
+    "Parameter ceiling, stimela's own categories: required, optional (default; "
+    "what `stimela doc` shows), implicit, obscure, hidden."
 )
 
 
 def list_cabs(pattern: str | None = None) -> str:
-    """List available cab (containerised application bundle) definitions.
+    """List the cabs (containerised tools) the installed stimela libraries define.
 
-    Use this to discover what tools are available before building a recipe.
-    Narrow with an fnmatch ``pattern`` (e.g. ``casa.*``, ``*clean*``); omit
-    it to list everything.
-
-    Returns a count line followed by a CSV table of ``cab``, ``description``.
+    Narrow with an fnmatch ``pattern`` (``casa.*``, ``*clean*``); omit it
+    for everything. Answers a count line, then CSV ``cab,description``.
     """
     try:
         config = loaded_config()
@@ -89,213 +79,89 @@ def list_cabs(pattern: str | None = None) -> str:
     return skipped + header + write_csv(all_cabs, ["cab", "description"])
 
 
-class GetCabDocsInput(BaseModel):
-    cab_name: str = Field(
-        description=(
-            "Cab name, e.g. 'wsclean', 'quartical', 'casa.bandpass'. See list_cabs for names."
-        )
-    )
-    params: list[str] | None = Field(
-        default=None,
-        description="Restrict output to these parameter names. Omit for every parameter.",
-    )
-    detail: DetailLevel = Field(default=DEFAULT_DETAIL, description=_DETAIL_HELP)
+def _cell(param: CabParam, column: Column) -> str:
+    """One parameter's value for one column, as CSV text."""
+    match column:
+        case "dtype":
+            return param.dtype
+        case "required":
+            return str(param.required).lower()
+        case "default":
+            # An implicit parameter's value is what it will be, which is
+            # what a reader of the default column wants to know.
+            if param.implicit is not None:
+                return f"implicit: {param.implicit}"
+            return "" if param.default is None else str(param.default)
+        case "choices":
+            return ";".join(param.choices or [])
+        case "info":
+            return param.info
+        case "writable":
+            return str(param.writable).lower()
+        case "category":
+            return param.category
 
 
-def get_cab_docs(input: GetCabDocsInput) -> str:
-    """Get full parameter documentation for a cab: descriptions, defaults, choices.
+def _matching(names: Sequence[str], patterns: Sequence[str]) -> list[str]:
+    """The names any pattern matches, in schema order, each once."""
+    if not patterns:
+        return list(names)
+    return [name for name in names if any(fnmatch.fnmatch(name, p) for p in patterns)]
 
-    Use this when learning a new tool. For quick name/type confirmation,
-    use ``get_cab_schema`` instead. Big cabs run to well over a hundred
-    parameters, so pass ``params`` when you already know what you are after.
 
-    Returns a compact text report of the cab's inputs and outputs, including
-    descriptions, defaults, and choices.
+def cab_docs(
+    cabs: Annotated[
+        list[str], Field(description="Cab names as list_cabs gives them, e.g. ['wsclean'].")
+    ],
+    params: Annotated[
+        list[str] | None,
+        Field(description="Parameter names or fnmatch patterns ('*freq*'); omit for all."),
+    ] = None,
+    columns: Annotated[
+        list[Column] | None,
+        Field(description="Columns after `param`; omit for the defaults below."),
+    ] = None,
+    section: Literal["inputs", "outputs", "all"] = "all",
+    detail: Annotated[DetailLevel, Field(description=_DETAIL_HELP)] = DEFAULT_DETAIL,
+) -> str:
+    """Document cab parameters: types, defaults, choices, descriptions.
+
+    Answers, for each cab and section, a heading ``# <cab> <section> (<n>)``
+    and a CSV table ``param,<columns>``. Without ``params`` the columns are
+    dtype,required,default; naming ``params`` adds choices,info. Large cabs
+    exceed a hundred parameters (wsclean 171), so name the ones you need.
+    An unknown cab is an ``# error`` line and the rest still answer.
     """
-    try:
-        schema = load_cab_schema(input.cab_name, detail=input.detail)
-    except (ValueError, StimelaConfigError) as error:
-        return f"Error: {error}"
-
-    if input.params is not None:
-        params_set = set(input.params)
-        schema = schema.model_copy(
-            update={
-                "inputs": {
-                    name: param for name, param in schema.inputs.items() if name in params_set
-                },
-                "outputs": {
-                    name: param for name, param in schema.outputs.items() if name in params_set
-                },
-            }
-        )
-
-    return schema.to_compact()
-
-
-class GetCabSchemaInput(BaseModel):
-    cab_name: str = Field(description="Cab name, e.g. 'wsclean', 'quartical', 'casa.bandpass'.")
-    section: Literal["inputs", "outputs", "all"] = Field(
-        default="all", description="Which section(s) to include."
+    chosen: Sequence[Column] = columns or (_NAMED_COLUMNS if params else _SURVEY_COLUMNS)
+    sections: tuple[Literal["inputs", "outputs"], ...] = (
+        ("inputs", "outputs") if section == "all" else (section,)
     )
-    detail: DetailLevel = Field(default=DEFAULT_DETAIL, description=_DETAIL_HELP)
-
-
-def get_cab_schema(input: GetCabSchemaInput) -> str:
-    """Get a compact CSV schema for a cab: parameter names, types, and flags.
-
-    Cheapest way to confirm a parameter exists and see its dtype - no
-    descriptions, defaults, or choices; use ``get_cab_docs`` for those.
-
-    Returns required inputs (``param,dtype,writable``), then optional inputs
-    and outputs (``param,dtype``), each under its own header line.
-    """
-    try:
-        schema = load_cab_schema(input.cab_name, detail=input.detail)
-    except (ValueError, StimelaConfigError) as error:
-        return f"Error: {error}"
-
+    patterns = params or []
     parts: list[str] = []
-
-    if input.section in ("inputs", "all"):
-        required = [(name, param) for name, param in schema.inputs.items() if param.required]
-        optional = [(name, param) for name, param in schema.inputs.items() if not param.required]
-
-        if required:
-            parts.append(f"# {input.cab_name} inputs")
-            parts.append(
-                write_csv(
-                    [
-                        {
-                            "param": name,
-                            "dtype": param.dtype,
-                            "writable": str(param.writable).lower(),
-                        }
-                        for name, param in required
-                    ],
-                    ["param", "dtype", "writable"],
-                )
-            )
-
-        if optional:
-            parts.append("# optional")
-            parts.append(
-                write_csv(
-                    [{"param": name, "dtype": param.dtype} for name, param in optional],
-                    ["param", "dtype"],
-                )
-            )
-
-    if input.section in ("outputs", "all") and schema.outputs:
-        parts.append(f"# {input.cab_name} outputs")
-        parts.append(
-            write_csv(
-                [{"param": name, "dtype": param.dtype} for name, param in schema.outputs.items()],
-                ["param", "dtype"],
-            )
-        )
-
-    return "\n".join(parts)
-
-
-class CabParamSpec(BaseModel):
-    section: Literal["inputs", "outputs"] = Field(
-        default="inputs",
-        description="Which side of the cab schema to look up params in.",
-    )
-    params: list[str] = Field(
-        description="Parameter names or fnmatch patterns, e.g. ['*', '*freq*', 'niter']."
-    )
-
-
-class GetCabParamsInput(BaseModel):
-    fields: list[
-        Literal["dtype", "info", "required", "default", "choices", "writable", "category"]
-    ] = Field(
-        default=[],
-        description="Fields to return for every matched parameter. Empty means all fields.",
-    )
-    cabs: dict[str, CabParamSpec] = Field(
-        description="Cab name mapped to the section and parameter patterns to query in it."
-    )
-    detail: DetailLevel = Field(default=DEFAULT_DETAIL, description=_DETAIL_HELP)
-
-
-def _param_field_value(param: CabParam, field: str) -> str:
-    """Return a string-serialised value for one field of a CabParam."""
-    if field == "dtype":
-        return param.dtype or "null"
-    if field == "info":
-        return param.info or "null"
-    if field == "required":
-        return str(param.required).lower()
-    if field == "default":
-        return str(param.default) if param.default is not None else "null"
-    if field == "choices":
-        return ";".join(param.choices) if param.choices else "null"
-    if field == "writable":
-        return str(param.writable).lower()
-    # category: stimela's own detail level for this parameter
-    return param.category
-
-
-def get_cab_params(input: GetCabParamsInput) -> str:
-    """Batch lookup of parameter fields across one or more cabs.
-
-    Most token-efficient way to verify or compare many parameters across one
-    or more cabs in a single call. ``cabs`` maps each cab name to a section
-    and a list of fnmatch parameter patterns (``["*"]`` for all).
-
-    Returns a count line followed by a CSV table: ``cab``, ``section``,
-    ``param``, then the requested fields. A cab that does not exist is
-    reported on its own ``# error`` line before the count line instead of
-    sinking the batch; a pattern that matches nothing is silently skipped.
-
-    Example:
-      fields: ["dtype", "default", "choices"]
-      cabs:
-        wsclean: {section: inputs, params: ["ms", "niter", "auto-threshold"]}
-        casa.bandpass: {section: inputs, params: ["*"]}
-    """
-    field_columns = [f for f in _AVAILABLE_FIELDS if not input.fields or f in set(input.fields)]
-    columns = ["cab", "section", "param", *field_columns]
-
-    rows: list[dict[str, Any]] = []
-    errors: list[str] = []
-    shown_cabs: set[str] = set()
-
-    for cab_name, spec in input.cabs.items():
+    for cab in cabs:
         try:
-            schema = load_cab_schema(cab_name, detail=input.detail)
+            schema = load_cab_schema(cab, detail=detail)
         except ValueError:
-            errors.append(f"# error: no cab '{cab_name}'")
+            parts.append(f"# error: no cab '{cab}'; list_cabs names the cabs installed")
             continue
         except StimelaConfigError as error:
-            errors.append(f"# error: {error}")
+            parts.append(f"# error: {cab}: {error}")
             continue
-
-        param_pool = schema.inputs if spec.section == "inputs" else schema.outputs
-
-        # Expand fnmatch patterns, preserving schema order and deduplicating.
-        seen: set[str] = set()
-        matched: list[str] = []
-        for pattern in spec.params:
-            for param_name in fnmatch.filter(param_pool.keys(), pattern):
-                if param_name not in seen:
-                    matched.append(param_name)
-                    seen.add(param_name)
-
-        for param_name in matched:
-            row: dict[str, Any] = {
-                "cab": cab_name,
-                "section": spec.section,
-                "param": param_name,
-            }
-            for field in field_columns:
-                row[field] = _param_field_value(param_pool[param_name], field)
-            rows.append(row)
-        if matched:
-            shown_cabs.add(cab_name)
-
-    count_line = f"# showing {len(rows)} params across {len(shown_cabs)} cabs"
-    return "\n".join([*errors, count_line, write_csv(rows, columns)])
+        matched_any = False
+        for side in sections:
+            pool = schema.inputs if side == "inputs" else schema.outputs
+            names = _matching(list(pool), patterns)
+            if not names:
+                continue
+            matched_any = True
+            rows = [
+                {"param": name} | {column: _cell(pool[name], column) for column in chosen}
+                for name in names
+            ]
+            parts.append(f"# {cab} {side} ({len(rows)})")
+            parts.append(write_csv(rows, ["param", *chosen]).rstrip("\n"))
+        # Said once per cab: with `section="all"`, input names never match
+        # among the outputs, and a line per section would read as a fault.
+        if patterns and not matched_any:
+            parts.append(f"# {cab}: no parameter matches {', '.join(patterns)}")
+    return "\n".join(parts)

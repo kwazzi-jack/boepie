@@ -49,11 +49,9 @@ STIMELA = ToolGroup(
     modules=("boepie.stimela.cabs", "boepie.stimela.recipe"),
     tools=(
         "list_cabs",
-        "get_cab_docs",
-        "get_cab_schema",
-        "get_cab_params",
+        "cab_docs",
         "list_recipes",
-        "get_recipe_docs",
+        "recipe_docs",
         "validate_recipe",
         "run_recipe",
     ),
@@ -82,7 +80,7 @@ STIMELA = ToolGroup(
 MEASUREMENT_SET = ToolGroup(
     name="measurement_set",
     modules=("boepie.ms.tools",),
-    tools=("get_ms_summary", "get_ms_info", "get_ms_fields"),
+    tools=("ms_info",),
     packages=(
         RequiredPackage(import_name="casacore", distribution="python-casacore"),
         RequiredPackage(import_name="numpy", distribution="numpy"),

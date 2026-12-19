@@ -15,20 +15,16 @@ from boepie.server import create_server
 
 STIMELA_TOOLS = {
     "list_cabs",
-    "get_cab_schema",
-    "get_cab_docs",
-    "get_cab_params",
+    "cab_docs",
     "list_recipes",
-    "get_recipe_docs",
+    "recipe_docs",
     "validate_recipe",
     "run_recipe",
-    "get_ms_summary",
-    "get_ms_info",
-    "get_ms_fields",
+    "ms_info",
 }
 # Not in STIMELA_TOOLS, which the instructions tests require the block to
 # describe: naming it there waits on Brian's approval of the block (step2b).
-EVERY_TOOL = {*STIMELA_TOOLS, "get_runtime_status"}
+EVERY_TOOL = {*STIMELA_TOOLS, "runtime_status"}
 
 
 async def test_the_server_lists_exactly_its_stimela_measurement_set_and_status_tools() -> None:

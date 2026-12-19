@@ -143,7 +143,7 @@ def create_server(
     for group, outcome in assessed:
         _register(server, group, outcome, known)
 
-    def get_runtime_status() -> str:
+    def runtime_status() -> str:
         """Report the environment boepie runs in and which of its tools can answer.
 
         Gives boepie's version, the Python interpreter and its environment
@@ -155,5 +155,5 @@ def create_server(
         """
         return status_report(assessed, holding, known, prereleases=unexpected_prereleases())
 
-    server.tool(get_runtime_status)
+    server.tool(runtime_status)
     return server

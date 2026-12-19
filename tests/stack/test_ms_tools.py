@@ -1,4 +1,4 @@
-"""Tests for the MeasurementSet MCP tools: get_ms_summary, get_ms_info, get_ms_fields.
+"""Tests for the MeasurementSet MCP tool `ms_info`: its summary, sections and values.
 
 The tests build their own MeasurementSet: 64 MeerKAT-like antennas, one
 field, one spectral window, every cross-correlation for three integrations.
@@ -20,15 +20,7 @@ from fastmcp import Client
 from fastmcp.client.transports import FastMCPTransport
 
 from boepie.ms import MSInfo
-from boepie.ms.tools import (
-    GetMsFieldsInput,
-    GetMsInfoInput,
-    _expand_sections,
-    _load,
-    get_ms_fields,
-    get_ms_info,
-    get_ms_summary,
-)
+from boepie.ms.tools import _expand_sections, _load, ms_info
 
 # Relative on purpose: two tests check the title echoes the path as given.
 _MS_PATH = "synthetic.ms"
@@ -154,7 +146,7 @@ def _text(result: object) -> str:
 
 
 @pytest.fixture(scope="module")
-def ms_info() -> MSInfo:
+def loaded_info() -> MSInfo:
     """Loaded MSInfo for the synthetic MeasurementSet, shared across tests."""
     return MSInfo.from_path(_MS_PATH)
 
@@ -214,8 +206,8 @@ def test_physical_and_individual_key_mix_preserves_display_order():
     ]
 
 
-def test_get_ms_info_physical_alias_contains_only_physical_groups(ms_info: MSInfo):
-    report = get_ms_info(GetMsInfoInput(ms_path=_MS_PATH, sections=["physical"]))
+def test_ms_info_sections_physical_alias_contains_only_physical_groups(loaded_info: MSInfo):
+    report = ms_info(ms=[_MS_PATH], sections=["physical"])
     groups = _group_names(report)
     assert groups == [
         "observation",
@@ -232,8 +224,8 @@ def test_get_ms_info_physical_alias_contains_only_physical_groups(ms_info: MSInf
     assert "scan_state" not in groups
 
 
-def test_get_ms_info_data_alias_contains_only_data_groups(ms_info: MSInfo):
-    report = get_ms_info(GetMsInfoInput(ms_path=_MS_PATH, sections=["data"]))
+def test_ms_info_sections_data_alias_contains_only_data_groups(loaded_info: MSInfo):
+    report = ms_info(ms=[_MS_PATH], sections=["data"])
     groups = _group_names(report)
     # "software" (casa_version, history_summary) renders no rows for this
     # fixture and is omitted entirely, same as get_cab_schema omitting an
@@ -242,16 +234,16 @@ def test_get_ms_info_data_alias_contains_only_data_groups(ms_info: MSInfo):
     assert "observation" not in groups
 
 
-def test_get_ms_info_omitted_sections_returns_everything_with_renderable_data(ms_info: MSInfo):
-    report = get_ms_info(GetMsInfoInput(ms_path=_MS_PATH))
+def test_ms_info_physical_and_data_return_everything_with_renderable_data(loaded_info: MSInfo):
+    report = ms_info(ms=[_MS_PATH], sections=["physical", "data"])
     groups = _group_names(report)
     # Every group except "software" has at least one non-null field in this
     # fixture; empty groups are omitted rather than printed with no rows.
     assert set(groups) == {g["key"] for g in MSInfo.__display_groups__} - {"software"}
 
 
-def test_get_ms_info_individual_key_still_works(ms_info: MSInfo):
-    report = get_ms_info(GetMsInfoInput(ms_path=_MS_PATH, sections=["array"]))
+def test_ms_info_sections_individual_key_still_works(loaded_info: MSInfo):
+    report = ms_info(ms=[_MS_PATH], sections=["array"])
     assert _group_names(report) == ["array"]
     assert "number_of_antennas: 64" in report
 
@@ -262,7 +254,7 @@ def test_get_ms_info_individual_key_still_works(ms_info: MSInfo):
 
 
 def test_unknown_section_is_one_line_error_listing_aliases_and_keys():
-    result = get_ms_info(GetMsInfoInput(ms_path=_MS_PATH, sections=["bogus"]))
+    result = ms_info(ms=[_MS_PATH], sections=["bogus"])
     assert result.startswith("Error:")
     assert "\n" not in result
     assert "bogus" in result
@@ -272,48 +264,48 @@ def test_unknown_section_is_one_line_error_listing_aliases_and_keys():
 
 
 def test_unknown_section_mixed_with_valid_alias_reports_only_the_bad_one():
-    result = get_ms_info(GetMsInfoInput(ms_path=_MS_PATH, sections=["physical", "bogus"]))
+    result = ms_info(ms=[_MS_PATH], sections=["physical", "bogus"])
     assert result.startswith("Error: unknown section(s) bogus.")
 
 
 def test_unknown_section_short_circuits_before_touching_disk():
     # Bad ms_path + bad section: the section error must win without ever
     # trying (and failing) to load the MS.
-    result = get_ms_info(GetMsInfoInput(ms_path="/no/such/ms", sections=["bogus"]))
+    result = ms_info(ms=["/no/such/ms"], sections=["bogus"])
     assert result.startswith("Error: unknown section(s) bogus.")
 
 
 # ---------------------------------------------------------------------------
-# get_ms_summary / get_ms_info: F3 shape
+# ms_info summary and sections: F3 shape
 # ---------------------------------------------------------------------------
 
 
-def test_get_ms_summary_title_line_echoes_given_path_not_absolute(ms_info: MSInfo):
-    report = get_ms_summary(_MS_PATH)
+def test_ms_info_summary_title_line_echoes_given_path_not_absolute(loaded_info: MSInfo):
+    report = ms_info([_MS_PATH])
     assert report.splitlines()[0] == f"# {_MS_PATH}"
 
 
-def test_get_ms_summary_has_no_markdown_beyond_leading_hash(ms_info: MSInfo):
-    report = get_ms_summary(_MS_PATH)
+def test_ms_info_summary_has_no_markdown_beyond_leading_hash(loaded_info: MSInfo):
+    report = ms_info([_MS_PATH])
     body = "\n".join(report.splitlines()[1:])
     assert "##" not in body
     assert "**" not in body
     assert "---" not in body
 
 
-def test_get_ms_summary_is_key_value_not_json(ms_info: MSInfo):
-    report = get_ms_summary(_MS_PATH)
+def test_ms_info_summary_is_key_value_not_json(loaded_info: MSInfo):
+    report = ms_info([_MS_PATH])
     assert "{" not in report.splitlines()[0]
     assert f"telescope: {_TELESCOPE}" in report
 
 
-def test_get_ms_info_title_line_echoes_given_path(ms_info: MSInfo):
-    report = get_ms_info(GetMsInfoInput(ms_path=_MS_PATH, sections=["array"]))
+def test_ms_info_sections_title_line_echoes_given_path(loaded_info: MSInfo):
+    report = ms_info(ms=[_MS_PATH], sections=["array"])
     assert report.splitlines()[0] == f"# {_MS_PATH}"
 
 
-def test_get_ms_info_has_no_markdown_beyond_leading_hash(ms_info: MSInfo):
-    report = get_ms_info(GetMsInfoInput(ms_path=_MS_PATH, sections=["physical"]))
+def test_ms_info_sections_has_no_markdown_beyond_leading_hash(loaded_info: MSInfo):
+    report = ms_info(ms=[_MS_PATH], sections=["physical"])
     body = "\n".join(report.splitlines()[1:])
     assert "##" not in body
     assert "**" not in body
@@ -321,37 +313,33 @@ def test_get_ms_info_has_no_markdown_beyond_leading_hash(ms_info: MSInfo):
 
 
 # ---------------------------------------------------------------------------
-# get_ms_fields: rename, batch shape, partial failure
+# ms_info values: batch shape, partial failure
 # ---------------------------------------------------------------------------
 
 
-def test_get_ms_fields_count_line_matches_get_cab_params_convention(ms_info: MSInfo):
-    result = get_ms_fields(GetMsFieldsInput(ms_paths=[_MS_PATH], fields=["telescope"]))
+def test_ms_info_values_count_line_names_values_and_ms(loaded_info: MSInfo):
+    result = ms_info(ms=[_MS_PATH], values=["telescope"])
     count_line = next(line for line in result.splitlines() if line.startswith("# showing"))
-    assert count_line == "# showing 1 fields across 1 ms"
+    assert count_line == "# showing 1 values across 1 ms"
 
 
-def test_get_ms_fields_returns_requested_values(ms_info: MSInfo):
-    result = get_ms_fields(
-        GetMsFieldsInput(ms_paths=[_MS_PATH], fields=["telescope", "number_of_antennas"])
-    )
+def test_ms_info_values_returns_requested_values(loaded_info: MSInfo):
+    result = ms_info(ms=[_MS_PATH], values=["telescope", "number_of_antennas"])
     lines = [line for line in result.splitlines() if line and not line.startswith("#")]
-    assert lines[0] == "ms,field,value"
+    assert lines[0] == "ms,name,value"
     assert f"{_MS_PATH},telescope,{_TELESCOPE}" in lines
     assert f"{_MS_PATH},number_of_antennas,{_ANTENNAS}" in lines
 
 
-def test_get_ms_fields_wildcard_pattern_matches_multiple_fields(ms_info: MSInfo):
-    result = get_ms_fields(GetMsFieldsInput(ms_paths=[_MS_PATH], fields=["number_of_*"]))
+def test_ms_info_values_wildcard_pattern_matches_multiple_fields(loaded_info: MSInfo):
+    result = ms_info(ms=[_MS_PATH], values=["number_of_*"])
     data_rows = [line for line in result.splitlines() if line.startswith(_MS_PATH)]
     assert len(data_rows) > 1
     assert all(",number_of_" in row for row in data_rows)
 
 
-def test_get_ms_fields_partial_failure_reports_error_line_not_column(ms_info: MSInfo):
-    result = get_ms_fields(
-        GetMsFieldsInput(ms_paths=[_MS_PATH, "/no/such.ms"], fields=["telescope"])
-    )
+def test_ms_info_values_partial_failure_reports_error_line_not_column(loaded_info: MSInfo):
+    result = ms_info(ms=[_MS_PATH, "/no/such.ms"], values=["telescope"])
     error_line = next(line for line in result.splitlines() if line.startswith("# error"))
     assert "/no/such.ms" in error_line
     assert "\n" not in error_line  # single physical line
@@ -360,17 +348,17 @@ def test_get_ms_fields_partial_failure_reports_error_line_not_column(ms_info: MS
     assert "error" not in header.split(",")  # no phantom error column
 
     count_line = next(line for line in result.splitlines() if line.startswith("# showing"))
-    assert "1 fields across 1 ms" in count_line
+    assert "1 values across 1 ms" in count_line
 
     data_rows = [line for line in result.splitlines() if line.startswith(_MS_PATH)]
     assert len(data_rows) == 1
     assert not any("/no/such.ms" in line for line in data_rows)
 
 
-def test_get_ms_fields_bad_pattern_is_silently_skipped(ms_info: MSInfo):
-    result = get_ms_fields(GetMsFieldsInput(ms_paths=[_MS_PATH], fields=["zzz_no_such_field_*"]))
+def test_ms_info_values_bad_pattern_is_silently_skipped(loaded_info: MSInfo):
+    result = ms_info(ms=[_MS_PATH], values=["zzz_no_such_field_*"])
     count_line = next(line for line in result.splitlines() if line.startswith("# showing"))
-    assert "0 fields across 0 ms" in count_line
+    assert "0 values across 0 ms" in count_line
 
 
 # ---------------------------------------------------------------------------
@@ -379,7 +367,7 @@ def test_get_ms_fields_bad_pattern_is_silently_skipped(ms_info: MSInfo):
 
 
 def test_missing_ms_is_one_line_error_with_fix_clause():
-    result = get_ms_summary("/no/such/path.ms")
+    result = ms_info(["/no/such/path.ms"])
     assert result.startswith("Error:")
     assert "\n" not in result
     assert result.endswith("Check the path and try again.")
@@ -407,12 +395,12 @@ def test_load_collapses_arbitrary_exception_to_one_line(monkeypatch: pytest.Monk
     assert result.startswith("failed to read MS 'whatever.ms':")
 
 
-def test_get_ms_summary_wraps_load_error_with_error_prefix(monkeypatch: pytest.MonkeyPatch):
+def test_ms_info_summary_wraps_load_error_with_error_prefix(monkeypatch: pytest.MonkeyPatch):
     def _raise(_ms_path: str) -> MSInfo:
         raise RuntimeError("boom\nwith a second line")
 
     monkeypatch.setattr(MSInfo, "from_path", staticmethod(_raise))
-    result = get_ms_summary("whatever.ms")
+    result = ms_info(["whatever.ms"])
     assert result.startswith("Error: failed to read MS 'whatever.ms':")
     assert "\n" not in result
 
@@ -432,23 +420,56 @@ async def boepie_mcp_client():
         yield client
 
 
-async def test_server_exposes_get_ms_fields_not_query_ms_fields(
-    boepie_mcp_client: Client[FastMCPTransport],
-):
-    tools = await boepie_mcp_client.list_tools()
-    names = {tool.name for tool in tools}
-    assert "get_ms_fields" in names
-    assert "query_ms_fields" not in names
-    assert "get_ms_physical" not in names
-    assert "get_ms_data" not in names
-
-
-async def test_get_ms_fields_reachable_through_mcp_client(
+async def test_ms_info_takes_flat_arguments_through_an_mcp_client(
     boepie_mcp_client: Client[FastMCPTransport],
 ):
     result = await boepie_mcp_client.call_tool(
-        "get_ms_fields",
-        {"input": {"ms_paths": [_MS_PATH], "fields": ["telescope"]}},
+        "ms_info", {"ms": [_MS_PATH], "values": ["telescope"]}
     )
     text = _text(result)
     assert f"{_MS_PATH},telescope,{_TELESCOPE}" in text
+
+
+# ---------------------------------------------------------------------------
+# ms_info: one tool for the summary, the sections and the values (step 3b)
+# ---------------------------------------------------------------------------
+
+
+def test_ms_info_without_sections_or_values_is_the_summary(loaded_info: MSInfo):
+    assert ms_info(ms=[_MS_PATH]) == ms_info(ms=[_MS_PATH], sections=["summary"])
+    assert ms_info(ms=[_MS_PATH]) == loaded_info.summary_report(title=_MS_PATH)
+
+
+def test_ms_info_summarises_every_measurement_set_it_is_given(loaded_info: MSInfo, tmp_path: Path):
+    second = tmp_path / "second.ms"
+    second.symlink_to(Path(_MS_PATH).resolve())
+
+    report = ms_info(ms=[_MS_PATH, str(second)])
+
+    titles = [line for line in report.splitlines() if line.startswith("# ")]
+    assert titles == [f"# {_MS_PATH}", f"# {second}"]
+
+
+def test_ms_info_reports_a_measurement_set_it_cannot_read_on_one_line_and_goes_on(
+    loaded_info: MSInfo,
+):
+    report = ms_info(ms=["/no/such.ms", _MS_PATH], sections=["array"])
+
+    lines = report.splitlines()
+    error_lines = [line for line in lines if line.startswith("Error:")]
+    assert len(error_lines) == 1
+    assert "/no/such.ms" in error_lines[0]
+    assert f"# {_MS_PATH}" in lines
+    assert "number_of_antennas: 64" in report
+
+
+def test_ms_info_gives_sections_then_values_when_asked_for_both(loaded_info: MSInfo):
+    report = ms_info(ms=[_MS_PATH], sections=["array"], values=["telescope"])
+
+    assert report.index("number_of_antennas: 64") < report.index("ms,name,value")
+    assert f"{_MS_PATH},telescope,{_TELESCOPE}" in report
+
+
+def test_ms_info_names_the_summary_among_the_valid_sections():
+    result = ms_info(ms=[_MS_PATH], sections=["bogus"])
+    assert "summary" in result

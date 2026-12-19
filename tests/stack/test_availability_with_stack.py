@@ -31,6 +31,6 @@ async def test_without_casacore_the_stimela_tools_still_answer(
         result = await client.call_tool("list_cabs", {"pattern": "wsclean*"})
     text = "\n".join(str(getattr(block, "text", block)) for block in result.content)
 
-    assert tools["get_ms_summary"].startswith("Unavailable")
+    assert tools["ms_info"].startswith("Unavailable")
     assert not tools["list_cabs"].startswith("Unavailable")
     assert "wsclean" in text
