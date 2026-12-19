@@ -17,14 +17,15 @@ from pathlib import Path
 import pytest
 from fastmcp import Client
 
-from boepie.availability import (
+from boepie.kennis_pack import KennisNotInstalled
+from boepie.runtime.availability import (
     EXPECTED_PRERELEASES,
     STIMELA,
     TOOL_GROUPS,
     RequiredPackage,
     ToolGroup,
 )
-from boepie.compatibility import (
+from boepie.runtime.compatibility import (
     KNOWN_PROBLEMS,
     FromDirectory,
     FromGit,
@@ -37,9 +38,8 @@ from boepie.compatibility import (
     matching_problems,
     unexpected_prereleases,
 )
-from boepie.kennis_pack import KennisNotInstalled
+from boepie.runtime.status import status_report
 from boepie.server import create_server
-from boepie.status import status_report
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -328,10 +328,10 @@ def test_the_status_report_says_when_there_is_no_unexpected_pre_release() -> Non
 async def test_the_status_tool_reports_the_pre_releases_of_its_own_environment(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    import boepie.compatibility
+    import boepie.runtime.compatibility
 
     monkeypatch.setattr(
-        boepie.compatibility,
+        boepie.runtime.compatibility,
         "_installed_versions",
         lambda: [InstalledVersion("numpy", "2.6.0rc1"), InstalledVersion("click", "8.5.1")],
     )

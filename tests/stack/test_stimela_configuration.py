@@ -15,16 +15,16 @@ from pathlib import Path
 
 import pytest
 
-from boepie.config import PIPELINE_SOURCES
-from boepie.pipeline import stimela_config as stimela_config_module
-from boepie.pipeline.cabs import list_cabs
-from boepie.pipeline.recipe import ListRecipesInput, list_recipes
-from boepie.pipeline.stimela_config import (
+from boepie.stimela import configuration as stimela_config_module
+from boepie.stimela.cabs import list_cabs
+from boepie.stimela.configuration import (
     StimelaConfigError,
     configured_sources,
     discover_installed_sources,
     loaded_config,
 )
+from boepie.stimela.environment import PIPELINE_SOURCES
+from boepie.stimela.recipe import ListRecipesInput, list_recipes
 
 RECIPE_YAML = """\
 _include:
@@ -489,7 +489,7 @@ def test_a_failed_load_is_remembered_rather_than_repeated(
 # ---------------------------------------------------------------------------
 
 
-def test_a_pipeline_tool_writes_nothing_to_stdout() -> None:
+def test_a_stimela_tool_writes_nothing_to_stdout() -> None:
     """The MCP stdio transport *is* stdout, so a stray log line breaks it.
 
     stimela's rich console is built as `Console(file=sys.stdout)` and logs
@@ -505,7 +505,7 @@ def test_a_pipeline_tool_writes_nothing_to_stdout() -> None:
         [
             sys.executable,
             "-c",
-            "from boepie.pipeline.cabs import list_cabs; list_cabs()",
+            "from boepie.stimela.cabs import list_cabs; list_cabs()",
         ],
         capture_output=True,
         text=True,
@@ -514,7 +514,7 @@ def test_a_pipeline_tool_writes_nothing_to_stdout() -> None:
     )
     assert completed.returncode == 0, completed.stderr
     assert completed.stdout == "", (
-        f"a pipeline tool wrote {len(completed.stdout)} bytes to stdout, which "
+        f"a stimela tool wrote {len(completed.stdout)} bytes to stdout, which "
         f"is the MCP JSON-RPC channel:\n{completed.stdout[:500]}"
     )
 

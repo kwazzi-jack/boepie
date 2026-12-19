@@ -36,20 +36,20 @@ from typing import Literal
 
 from pydantic import BaseModel, Field, model_validator
 
-from boepie.pipeline._table import write_csv
-from boepie.pipeline.runner import (
-    DEFAULT_DETAIL,
-    DetailLevel,
-    find_recipe_logs,
-    load_recipe_schema,
-    stimela_run,
-)
-from boepie.pipeline.stimela_config import (
+from boepie._table import write_csv
+from boepie.stimela.configuration import (
     LoadedConfig,
     StimelaConfigError,
     describe_sources,
     loaded_config,
     skipped_sources_note,
+)
+from boepie.stimela.runner import (
+    DEFAULT_DETAIL,
+    DetailLevel,
+    find_recipe_logs,
+    load_recipe_schema,
+    stimela_run,
 )
 
 _SUCCESS_TAIL_LINES = 20

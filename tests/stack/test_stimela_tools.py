@@ -1,4 +1,4 @@
-"""Tests for the pipeline MCP tools: validate_recipe, run_recipe.
+"""Tests for the stimela run tools: validate_recipe, run_recipe.
 
 stimela_run is monkeypatched throughout - these are unit tests of the tools'
 formatting and input handling, not of stimela itself. Assertions target the
@@ -14,14 +14,14 @@ from pathlib import Path
 import pytest
 from pydantic import ValidationError
 
-from boepie.pipeline import recipe as pipeline
-from boepie.pipeline.recipe import (
+from boepie.stimela import recipe
+from boepie.stimela.recipe import (
     RunRecipeInput,
     ValidateRecipeInput,
     run_recipe,
     validate_recipe,
 )
-from boepie.pipeline.runner import RunResult
+from boepie.stimela.runner import RunResult
 
 
 def _ok_result(stdout: str = "dry run was requested, exiting\n") -> RunResult:
@@ -85,8 +85,8 @@ def test_run_recipe_input_accepts_known_backends():
 def test_validate_recipe_success_is_schema_ok_not_valid(
     monkeypatch: pytest.MonkeyPatch, recipe_file: Path
 ):
-    monkeypatch.setattr(pipeline, "stimela_run", lambda **_: _ok_result())
-    monkeypatch.setattr(pipeline, "find_recipe_logs", lambda _: [])
+    monkeypatch.setattr(recipe, "stimela_run", lambda **_: _ok_result())
+    monkeypatch.setattr(recipe, "find_recipe_logs", lambda _: [])
 
     result = validate_recipe(ValidateRecipeInput(recipe_path=str(recipe_file)))
 
@@ -98,8 +98,8 @@ def test_validate_recipe_success_is_schema_ok_not_valid(
 def test_validate_recipe_success_discloses_what_was_not_checked(
     monkeypatch: pytest.MonkeyPatch, recipe_file: Path
 ):
-    monkeypatch.setattr(pipeline, "stimela_run", lambda **_: _ok_result())
-    monkeypatch.setattr(pipeline, "find_recipe_logs", lambda _: [])
+    monkeypatch.setattr(recipe, "stimela_run", lambda **_: _ok_result())
+    monkeypatch.setattr(recipe, "find_recipe_logs", lambda _: [])
 
     result = validate_recipe(ValidateRecipeInput(recipe_path=str(recipe_file)))
 
@@ -113,8 +113,8 @@ def test_validate_recipe_success_discloses_what_was_not_checked(
 def test_validate_recipe_failure_is_failed_not_invalid(
     monkeypatch: pytest.MonkeyPatch, recipe_file: Path
 ):
-    monkeypatch.setattr(pipeline, "stimela_run", lambda **_: _failed_result())
-    monkeypatch.setattr(pipeline, "find_recipe_logs", lambda _: [])
+    monkeypatch.setattr(recipe, "stimela_run", lambda **_: _failed_result())
+    monkeypatch.setattr(recipe, "find_recipe_logs", lambda _: [])
 
     result = validate_recipe(ValidateRecipeInput(recipe_path=str(recipe_file)))
 
@@ -125,8 +125,8 @@ def test_validate_recipe_failure_is_failed_not_invalid(
 def test_validate_recipe_recipe_path_kept_relative_as_given(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path, recipe_file: Path
 ):
-    monkeypatch.setattr(pipeline, "stimela_run", lambda **_: _ok_result())
-    monkeypatch.setattr(pipeline, "find_recipe_logs", lambda _: [])
+    monkeypatch.setattr(recipe, "stimela_run", lambda **_: _ok_result())
+    monkeypatch.setattr(recipe, "find_recipe_logs", lambda _: [])
     monkeypatch.chdir(tmp_path)
 
     result = validate_recipe(ValidateRecipeInput(recipe_path="image.yml"))
@@ -142,7 +142,7 @@ def test_validate_recipe_missing_file_is_one_line_error():
 
 
 def test_validate_recipe_yaml_content_mode_success(monkeypatch: pytest.MonkeyPatch):
-    monkeypatch.setattr(pipeline, "stimela_run", lambda **_: _ok_result())
+    monkeypatch.setattr(recipe, "stimela_run", lambda **_: _ok_result())
 
     result = validate_recipe(ValidateRecipeInput(yaml_content="test_recipe:\n  info: x\n"))
 
@@ -156,8 +156,8 @@ def test_validate_recipe_yaml_content_mode_success(monkeypatch: pytest.MonkeyPat
 
 
 def test_run_recipe_success_is_ok_not_success(monkeypatch: pytest.MonkeyPatch, recipe_file: Path):
-    monkeypatch.setattr(pipeline, "stimela_run", lambda **_: _ok_result("done\n"))
-    monkeypatch.setattr(pipeline, "find_recipe_logs", lambda _: [])
+    monkeypatch.setattr(recipe, "stimela_run", lambda **_: _ok_result("done\n"))
+    monkeypatch.setattr(recipe, "find_recipe_logs", lambda _: [])
 
     result = run_recipe(RunRecipeInput(recipe_path=str(recipe_file)))
 
@@ -166,8 +166,8 @@ def test_run_recipe_success_is_ok_not_success(monkeypatch: pytest.MonkeyPatch, r
 
 
 def test_run_recipe_failure_is_failed(monkeypatch: pytest.MonkeyPatch, recipe_file: Path):
-    monkeypatch.setattr(pipeline, "stimela_run", lambda **_: _failed_result())
-    monkeypatch.setattr(pipeline, "find_recipe_logs", lambda _: [])
+    monkeypatch.setattr(recipe, "stimela_run", lambda **_: _failed_result())
+    monkeypatch.setattr(recipe, "find_recipe_logs", lambda _: [])
 
     result = run_recipe(RunRecipeInput(recipe_path=str(recipe_file)))
 
@@ -182,8 +182,8 @@ def test_run_recipe_missing_file_is_one_line_error():
 
 def test_run_recipe_reports_log_paths(monkeypatch: pytest.MonkeyPatch, recipe_file: Path):
     log_path = recipe_file.parent / "log-test.txt"
-    monkeypatch.setattr(pipeline, "stimela_run", lambda **_: _ok_result())
-    monkeypatch.setattr(pipeline, "find_recipe_logs", lambda _: [log_path])
+    monkeypatch.setattr(recipe, "stimela_run", lambda **_: _ok_result())
+    monkeypatch.setattr(recipe, "find_recipe_logs", lambda _: [log_path])
 
     result = run_recipe(RunRecipeInput(recipe_path=str(recipe_file)))
 
@@ -213,7 +213,7 @@ def test_a_centred_block_is_moved_to_the_left_margin_keeping_its_alignment():
         ]
     )
 
-    assert pipeline._clean_lines(text) == [
+    assert recipe._clean_lines(text) == [
         "2026-12-15 17:00:00 STIMELA INFO: running step say",
         "        an indented continuation line",
         "    caption over the tables",

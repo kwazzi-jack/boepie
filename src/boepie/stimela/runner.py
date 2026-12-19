@@ -5,7 +5,7 @@ Two halves, and they use stimela differently on purpose:
 - **Execution** (`stimela_run`) shells out to the `stimela` binary in the
   same venv, so a recipe runs exactly as it would from the user's terminal.
 - **Inspection** (`load_cab_schema`, `load_recipe_schema`) goes in-process
-  through `boepie.pipeline.stimela_config`, which drives stimela's own
+  through `boepie.stimela.configuration`, which drives stimela's own
   config-loading chain. Nothing here parses YAML: the flattening of nested
   parameter groups, `_use` inheritance, and parameter categories are all
   `Cab.finalize`/`Recipe.finalize`'s work.
@@ -29,7 +29,7 @@ from pydantic import BaseModel
 from scabha.basetypes import UNSET
 from scabha.cargo import Parameter, ParameterCategory
 
-from boepie.pipeline.stimela_config import LoadedConfig, loaded_config
+from boepie.stimela.configuration import LoadedConfig, loaded_config
 
 # stimela executable from the same venv as the running interpreter.
 _STIMELA_CMD: list[str] = [str(Path(sys.executable).parent / "stimela")]

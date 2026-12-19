@@ -27,7 +27,7 @@ from typing import assert_never
 from packaging.utils import canonicalize_name
 from packaging.version import InvalidVersion, Version
 
-from boepie.availability import EXPECTED_PRERELEASES, STIMELA
+from boepie.runtime.availability import EXPECTED_PRERELEASES, STIMELA
 
 
 @dataclass(frozen=True)

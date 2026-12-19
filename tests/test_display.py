@@ -1,10 +1,8 @@
 """`boepie._display`: the shape of the CLI's report.
 
-The verb column is load-bearing rather than decorative - an in-flight verb
-and its finished form have to end in the same place for a progress line to be
-*replaced* by its summary instead of scrolling away from it. These tests pin
-the column, the three line kinds that hang off it, and the two switches that
-turn output down.
+These tests pin the left edge operations start at, the line kinds that hang
+off it, the switch that turns output down, and the delimiters the
+highlighter reads.
 """
 
 from __future__ import annotations
@@ -25,9 +23,9 @@ from boepie import _display as display
 def _default_verbosity() -> None:
     """Verbosity is module-level state set once from the CLI, so a test that
     changes it would otherwise leak into every test after it."""
-    display.set_verbosity(quiet=False, progress=True)
+    display.set_verbosity(quiet=False)
     yield
-    display.set_verbosity(quiet=False, progress=True)
+    display.set_verbosity(quiet=False)
 
 
 def _rendered(function: Callable[..., None], *args: object, **kwargs: object) -> str:
@@ -49,7 +47,7 @@ def _rendered(function: Callable[..., None], *args: object, **kwargs: object) ->
 
 @pytest.mark.parametrize(
     "verb",
-    ["Initialized", "Registering", "Indexed", "Built", "Reticulating"],
+    ["Registered", "Installed", "Updated", "Reticulating"],
 )
 def test_every_verb_starts_at_the_margin(verb: str) -> None:
     """Indentation carries the structure, not alignment. Verbs used to be
@@ -68,9 +66,9 @@ def test_every_verb_starts_at_the_margin(verb: str) -> None:
 
 
 def test_an_elapsed_time_is_appended_not_interpolated() -> None:
-    line = _rendered(display.operation, "Indexed", "122 chunks", elapsed=1.4)
+    line = _rendered(display.operation, "Installed", "the kennis pack", elapsed=1.4)
 
-    assert line.strip() == "Indexed 122 chunks in 1.4s"
+    assert line.strip() == "Installed the kennis pack in 1.4s"
 
 
 # ---------------------------------------------------------------------------
@@ -108,31 +106,27 @@ def test_details_sit_one_step_under_the_operation_they_belong_to() -> None:
 
 
 def test_a_long_detail_list_is_capped_with_a_count_of_the_rest() -> None:
-    """A first docs fetch touches 98 pages; 98 titles is a wall nobody reads,
-    and the count on the operation line above already said how many."""
+    """A long list of names is a wall nobody reads, and the count on the
+    operation line above already said how many."""
     rendered = _rendered(display.details, "+", [f"paper{n}" for n in range(14)])
 
     assert rendered.count("+ ") == display.DETAIL_LIMIT
     assert "... and 4 more" in rendered
 
 
-def test_verbose_lifts_the_cap() -> None:
+def test_no_limit_lifts_the_cap() -> None:
     rendered = _rendered(display.details, "+", [f"paper{n}" for n in range(14)], limit=None)
 
     assert rendered.count("+ ") == 14
     assert "more" not in rendered
 
 
-@pytest.mark.parametrize(
-    ("function", "label"),
-    [(display.note, "warning"), (display.failure, "error")],
-)
-def test_a_problem_starts_at_column_zero(function: Callable[..., None], label: str) -> None:
-    """Deliberately outside the verb column: something went wrong, and it has
-    to break the left edge rather than scan as one more step that went fine."""
-    line = _rendered(function, "something happened").rstrip("\n")
+def test_a_problem_starts_at_column_zero() -> None:
+    """Deliberately outside the indentation: something is off, and it has to
+    break the left edge rather than scan as one more step that went fine."""
+    line = _rendered(display.note, "something happened").rstrip("\n")
 
-    assert line == f"{label}: something happened"
+    assert line == "warning: something happened"
 
 
 def test_advice_hangs_under_the_operation_it_follows() -> None:
@@ -145,9 +139,9 @@ def test_advice_hangs_under_the_operation_it_follows() -> None:
 
 
 def test_next_step_is_a_hint_about_a_command_that_has_not_run() -> None:
-    line = _rendered(display.next_step, "boepie corpus index").rstrip("\n")
+    line = _rendered(display.next_step, "boepie doctor").rstrip("\n")
 
-    assert line.strip() == "hint: run `boepie corpus index`"
+    assert line.strip() == "hint: run `boepie doctor`"
 
 
 # ---------------------------------------------------------------------------
@@ -158,39 +152,24 @@ def test_next_step_is_a_hint_about_a_command_that_has_not_run() -> None:
 def test_quiet_suppresses_the_report() -> None:
     display.set_verbosity(quiet=True)
 
-    assert _rendered(display.operation, "Indexed", "122 chunks") == ""
+    assert _rendered(display.operation, "Registered", "boepie") == ""
     assert _rendered(display.detail, "+", "a file") == ""
     assert _rendered(display.note, "something is off") == ""
 
 
-def test_quiet_never_suppresses_a_failure() -> None:
+def test_quiet_never_suppresses_an_error() -> None:
     """--quiet turns down the report, not the problems: a command that failed
     has to say so even when asked to be silent."""
     display.set_verbosity(quiet=True)
+    console = Console(record=True, width=200, force_terminal=False)
+    original = display.error_console
+    display.error_console = console
+    try:
+        display.CliError("it broke").show()
+    finally:
+        display.error_console = original
 
-    assert "error: it broke" in _rendered(display.failure, "it broke")
-
-
-def test_no_progress_suppresses_the_bar() -> None:
-    display.set_verbosity(progress=False)
-
-    assert not display.progress_wanted()
-
-
-def test_quiet_also_suppresses_the_bar() -> None:
-    """A bar is report, so anything that silences the report silences it."""
-    display.set_verbosity(quiet=True)
-
-    assert not display.progress_wanted()
-
-
-def test_a_suppressed_bar_still_yields_something_callable() -> None:
-    """So no caller has to branch on whether a bar is wanted."""
-    display.set_verbosity(progress=False)
-
-    with display.progress_bar("Indexing", total=10) as advance:
-        advance()
-        advance(5, 10)
+    assert "Error: it broke" in console.export_text()
 
 
 # ---------------------------------------------------------------------------
@@ -206,9 +185,9 @@ def test_a_diagnostic_goes_to_stdout_by_default() -> None:
 
 @pytest.mark.parametrize("function", [display.note, display.hint, display.next_step])
 def test_a_diagnostic_can_be_put_on_stderr_instead(function: Callable[..., None]) -> None:
-    """For a command whose stdout is a payload rather than a report:
-    `config show` emits valid TOML, and a warning printed into it would land
-    in whatever file the output was redirected to."""
+    """For a command whose stdout is a payload rather than a report, where a
+    warning printed into it would land in whatever file the output was
+    redirected to."""
     console = Console(record=True, width=200, force_terminal=False)
     original_out, original_err = display.console, display.error_console
     display.console, display.error_console = original_out, console
@@ -236,14 +215,14 @@ def test_every_command_gets_one_style_whatever_it_names() -> None:
     """The bug this pins: the highlighter used to recognise an invocation by
     matching a hardcoded list of boepie's own subcommands, and `setup` was
     added to the CLI without being added to the list. `boepie setup` came out
-    in the plain quoted style while `boepie context init` beside it came out
+    in the plain quoted style while another subcommand beside it came out
     cyan - two suggestions in two colours, for no reason a reader could see.
     """
     for invocation in (
         "boepie setup",
-        "boepie context init",
-        "boepie corpus sync --collection literature",
-        "uv run scripts/migrate_corpus_layout.py",
+        "boepie register --check",
+        "kennis pack install radio-data-reduction",
+        "uv run scripts/inject.py",
     ):
         styles = _styles(f"Run {display.command(invocation)} first.")
 
@@ -251,9 +230,9 @@ def test_every_command_gets_one_style_whatever_it_names() -> None:
 
 
 def test_a_command_stays_one_span_over_the_options_inside_it() -> None:
-    """`--collection` restyled on top of the invocation it belongs to lost the
+    """`--force` restyled on top of the invocation it belongs to lost the
     command's weight and made a single suggestion look like two."""
-    rendered = Text(f"run {display.command('boepie corpus sync --collection docs')}")
+    rendered = Text(f"run {display.command('boepie register --force')}")
     display._MESSAGE_HIGHLIGHTER.highlight(rendered)
 
     # Last span wins in a RegexHighlighter, so the command must come after the
@@ -262,15 +241,12 @@ def test_a_command_stays_one_span_over_the_options_inside_it() -> None:
 
 
 def test_a_value_is_styled_apart_from_a_command() -> None:
-    """A config key and the command that fixes it appear in one sentence
+    """A value and the command that fixes it appear in one sentence
     constantly; telling them apart is the whole point of having two."""
-    styles = _styles(
-        f"unknown config key {display.value('foo.bar')}. "
-        f"Run {display.command('boepie config show')}."
-    )
+    styles = _styles(f"unknown agent 'foo'. Run {display.command('boepie register --help')}.")
 
-    assert styles["'foo.bar'"] == "boepie.quoted"
-    assert styles["`boepie config show`"] == "boepie.command"
+    assert styles["'foo'"] == "boepie.quoted"
+    assert styles["`boepie register --help`"] == "boepie.command"
 
 
 def test_prose_that_merely_names_boepie_is_not_styled_as_a_command() -> None:
@@ -284,7 +260,7 @@ def test_no_message_in_src_wraps_a_command_in_quotes() -> None:
     writes past it, and the failure is invisible: a quoted invocation still
     prints, just in a different colour from the backticked one in the next
     error, so only a reader hitting both would notice. Six messages had
-    drifted this way before the delimiters moved into `command()`/`value()`.
+    drifted this way before the delimiter moved into `command()`.
 
     Every *string constant* is checked rather than every line, so a bare
     invocation handed to `next_step` or `command` - which apply the
@@ -374,19 +350,6 @@ def test_an_unchanged_marker_gets_no_colour_of_its_own() -> None:
     styles = dict(_styled(display.detail, "=", "a-file"))
 
     assert styles.get("=") == "boepie.marker"
-
-
-# ---------------------------------------------------------------------------
-# the progress spinner
-# ---------------------------------------------------------------------------
-
-
-def test_every_spinner_frame_is_ascii() -> None:
-    """rich ships several spinners and all of them are unicode. boepie's own
-    output is ASCII throughout, and a runtime-only glyph would be the one
-    place it is not."""
-    for frame in display._SPINNER_FRAMES:
-        assert frame.isascii()
 
 
 # ---------------------------------------------------------------------------

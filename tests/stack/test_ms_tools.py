@@ -19,8 +19,8 @@ from casacore.tables import default_ms, makearrcoldesc, maketabdesc, table
 from fastmcp import Client
 from fastmcp.client.transports import FastMCPTransport
 
-from boepie.pipeline import measurement_set
-from boepie.pipeline.measurement_set import (
+from boepie.ms import MSInfo
+from boepie.ms.tools import (
     GetMsFieldsInput,
     GetMsInfoInput,
     _expand_sections,
@@ -29,7 +29,6 @@ from boepie.pipeline.measurement_set import (
     get_ms_info,
     get_ms_summary,
 )
-from boepie.pipeline.ms import MSInfo
 
 # Relative on purpose: two tests check the title echoes the path as given.
 _MS_PATH = "synthetic.ms"
@@ -324,11 +323,6 @@ def test_get_ms_info_has_no_markdown_beyond_leading_hash(ms_info: MSInfo):
 # ---------------------------------------------------------------------------
 # get_ms_fields: rename, batch shape, partial failure
 # ---------------------------------------------------------------------------
-
-
-def test_query_ms_fields_no_longer_exists():
-    assert not hasattr(measurement_set, "query_ms_fields")
-    assert not hasattr(measurement_set, "QueryMsFieldsInput")
 
 
 def test_get_ms_fields_count_line_matches_get_cab_params_convention(ms_info: MSInfo):

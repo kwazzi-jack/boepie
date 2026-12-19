@@ -4,7 +4,7 @@ One text, served as the MCP tool `get_runtime_status` and printed by
 `boepie doctor`. It is built from the same group outcomes the server
 registered its tools from, so the report and the tools cannot disagree.
 
-A global module: it imports neither `boepie.pipeline` nor the stack.
+A global module: it imports no domain package and none of the stack.
 """
 
 from __future__ import annotations
@@ -17,23 +17,6 @@ from importlib.metadata import PackageNotFoundError, version
 from typing import assert_never
 
 from boepie import __version__
-from boepie.availability import (
-    GroupBroken,
-    GroupMissing,
-    GroupOutcome,
-    GroupReady,
-    RequiredPackage,
-    ToolGroup,
-)
-from boepie.compatibility import (
-    KNOWN_PROBLEMS,
-    InstalledVersion,
-    ProblemMatch,
-    advice_text,
-    describe_source,
-    installed_package,
-    prerelease_advice,
-)
 from boepie.kennis_pack import (
     PACK_ID,
     KennisCannotAnswer,
@@ -41,6 +24,23 @@ from boepie.kennis_pack import (
     KennisNotInstalled,
     PackHeld,
     PackNotHeld,
+)
+from boepie.runtime.availability import (
+    GroupBroken,
+    GroupMissing,
+    GroupOutcome,
+    GroupReady,
+    RequiredPackage,
+    ToolGroup,
+)
+from boepie.runtime.compatibility import (
+    KNOWN_PROBLEMS,
+    InstalledVersion,
+    ProblemMatch,
+    advice_text,
+    describe_source,
+    installed_package,
+    prerelease_advice,
 )
 
 type AssessedGroups = Sequence[tuple[ToolGroup, GroupOutcome]]

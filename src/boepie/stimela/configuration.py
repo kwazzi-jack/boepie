@@ -1,4 +1,4 @@
-# boepie/pipeline/stimela_config.py
+# boepie/stimela/configuration.py
 """The one place boepie talks to stimela's configuration machinery.
 
 boepie used to merge cult-cargo's YAML files itself, with its own glob list
@@ -87,7 +87,7 @@ from stimela.commands.run import load_recipe_files, resolve_recipe_files
 from stimela.kitchen.cab import Cab
 from stimela.kitchen.recipe import Recipe
 
-from boepie.config import (
+from boepie.stimela.environment import (
     PIPELINE_DISCOVER,
     PIPELINE_SOURCES,
     STIMELA_CONFIG_CACHE_DIR,

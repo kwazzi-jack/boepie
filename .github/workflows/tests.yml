@@ -83,7 +83,7 @@ jobs:
       - name: ruff format
         run: uv run --no-sync --python ${{ matrix.python }} ruff format --check src tests scripts
 
-      # Only with the stack: `pipeline/` imports numpy and omegaconf, which
+      # Only with the stack: `stimela/` and `ms/` import numpy and omegaconf, which
       # ship their own types, so without them mypy cannot find the modules.
       - name: mypy
         if: matrix.stack

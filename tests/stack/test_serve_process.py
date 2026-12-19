@@ -8,7 +8,7 @@ discarded at exit and the guard would pass.
 
 This covers starting and stopping, with no tool called. stimela logs only
 when a tool loads its configuration; that path is guarded by
-`test_a_pipeline_tool_writes_nothing_to_stdout`, which runs a real
+`test_a_stimela_tool_writes_nothing_to_stdout`, which runs a real
 `list_cabs`.
 """
 
