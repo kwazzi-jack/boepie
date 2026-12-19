@@ -18,7 +18,7 @@ from pathlib import Path
 import pytest
 from fastmcp import Client
 
-from boepie.availability import RequiredPackage, ToolGroup
+from boepie.runtime.availability import RequiredPackage, ToolGroup
 from boepie.server import create_server
 
 STIMELA_TOOLS = (
@@ -141,9 +141,9 @@ async def test_a_package_that_is_present_but_fails_to_import_is_refused_with_its
 
 @pytest.mark.parametrize("hidden", ["casacore", "stimela", "scabha", "numpy"])
 def test_the_server_builds_in_a_fresh_interpreter_without_a_package(hidden: str) -> None:
-    """A fresh interpreter, because this one has the pipeline modules imported.
+    """A fresh interpreter, because this one has the domain modules imported.
 
-    In-process, a top-level `import boepie.pipeline...` in the server would
+    In-process, a top-level `import boepie.stimela...` in the server would
     find the module already in `sys.modules` and succeed with the package
     hidden; only a new process sees the import fail.
     """

@@ -1,7 +1,7 @@
 # src/boepie/mcp_config.py
 """Registers the boepie MCP server with the agents that will launch it.
 
-**The command has to name a venv, not a package.** boepie's pipeline tools
+**The command has to name a venv, not a package.** boepie's stimela tools
 drive stimela's own configuration chain in-process, so the server must run in
 the environment stimela is installed in - which is why boepie is installed
 *alongside* stimela in one venv rather than as an isolated tool. A tool

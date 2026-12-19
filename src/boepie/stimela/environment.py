@@ -1,5 +1,5 @@
-# boepie/config.py
-"""The environment variables boepie's pipeline tools read.
+# boepie/stimela/environment.py
+"""The environment variables boepie's stimela tools read.
 
 There is no config file. Which stimela libraries the tools see is a choice
 per workspace, not per machine, and it moves to the workspace's

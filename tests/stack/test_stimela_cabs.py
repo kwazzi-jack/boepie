@@ -16,8 +16,8 @@ import itertools
 
 import pytest
 
-from boepie.pipeline import cabs
-from boepie.pipeline.cabs import (
+from boepie.stimela import cabs
+from boepie.stimela.cabs import (
     CabParamSpec,
     GetCabDocsInput,
     GetCabParamsInput,
@@ -27,8 +27,8 @@ from boepie.pipeline.cabs import (
     get_cab_schema,
     list_cabs,
 )
-from boepie.pipeline.runner import load_cab_schema
-from boepie.pipeline.stimela_config import LoadedConfig, loaded_config
+from boepie.stimela.configuration import LoadedConfig, loaded_config
+from boepie.stimela.runner import load_cab_schema
 
 
 @pytest.fixture(scope="session")
@@ -89,7 +89,7 @@ def test_a_cab_that_declares_inputs_never_projects_to_an_empty_schema(
             schema = load_cab_schema(definition.name, detail="hidden", config=library_config)
         except Exception:
             # A cab stimela itself rejects is a separate concern, covered in
-            # test_pipeline_stimela_config.py.
+            # test_stimela_configuration.py.
             continue
         if not schema.inputs:
             empty.append(definition.name)

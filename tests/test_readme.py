@@ -9,7 +9,7 @@ from click.testing import CliRunner
 from fastmcp import Client
 
 from boepie import __version__, cli
-from boepie.availability import TOOL_GROUPS
+from boepie.runtime.availability import TOOL_GROUPS
 from boepie.server import create_server
 
 README = (Path(__file__).resolve().parents[1] / "README.md").read_text()

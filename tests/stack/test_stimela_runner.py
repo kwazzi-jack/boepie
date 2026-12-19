@@ -1,4 +1,4 @@
-"""`boepie.pipeline.runner._run`: bounding a child process boepie shells out to.
+"""`boepie.stimela.runner._run`: bounding a child process boepie shells out to.
 
 These calls sit behind MCP tools, which is what makes a hang and an uncaught
 `TimeoutExpired` the same class of failure: neither reaches the agent as
@@ -12,7 +12,7 @@ import subprocess
 
 import pytest
 
-from boepie.pipeline import runner
+from boepie.stimela import runner
 
 
 def test_a_command_that_finishes_reports_its_own_exit_code() -> None:

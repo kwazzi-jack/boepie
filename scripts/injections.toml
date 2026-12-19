@@ -63,10 +63,10 @@ tests = ["tests/test_kennis_pack.py::test_a_listed_pack_is_held_at_its_version"]
 
 [[injection]]
 label = "stimela's console is left on stdout"
-file = "src/boepie/pipeline/stimela_config.py"
+file = "src/boepie/stimela/configuration.py"
 old = "\n_log_to_stderr()\n"
 new = "\n"
-tests = ["tests/stack/test_pipeline_stimela_config.py::test_a_pipeline_tool_writes_nothing_to_stdout"]
+tests = ["tests/stack/test_stimela_configuration.py::test_a_stimela_tool_writes_nothing_to_stdout"]
 
 [[injection]]
 label = "serve prints fastmcp's banner"
@@ -238,18 +238,18 @@ tests = ["tests/test_inject.py::test_a_test_in_a_class_or_a_whole_class_can_be_n
 # --- the import rules (unit m0l) -------------------------------------------
 
 [[injection]]
-label = "a global module imports the pipeline"
+label = "a global module imports a domain package"
 file = "src/boepie/mcp_config.py"
 old = "import json\nimport os\n"
-new = "import json\nimport os\n\nfrom boepie.pipeline import runner\n"
-tests = ["tests/test_architecture.py::test_a_global_module_imports_no_pipeline_and_no_stack[boepie.mcp_config]"]
+new = "import json\nimport os\n\nfrom boepie.stimela import runner\n"
+tests = ["tests/test_architecture.py::test_a_global_module_imports_no_domain_and_no_stack[boepie.mcp_config]"]
 
 [[injection]]
 label = "a global module imports a stack package inside a function"
 file = "src/boepie/kennis_pack.py"
 old = "def _find_kennis() -> str | None:\n"
 new = "def _find_kennis() -> str | None:\n    import numpy\n\n"
-tests = ["tests/test_architecture.py::test_a_global_module_imports_no_pipeline_and_no_stack[boepie.kennis_pack]"]
+tests = ["tests/test_architecture.py::test_a_global_module_imports_no_domain_and_no_stack[boepie.kennis_pack]"]
 
 [[injection]]
 label = "the command line imports the server at import time"
@@ -259,55 +259,69 @@ new = "from boepie import __version__\nfrom boepie.server import create_server\n
 tests = ["tests/test_architecture.py::test_a_global_module_reaches_the_server_only_from_a_function[boepie.cli]"]
 
 [[injection]]
-label = "a global module loads the pipeline by a name the walk cannot see"
+label = "a global module loads a domain package by a name the walk cannot see"
 file = "src/boepie/kennis_pack.py"
 old = "import shutil\nimport subprocess\n"
-new = "import importlib\nimport shutil\nimport subprocess\n\nimportlib.import_module(\"boepie.\" + \"pipeline.runner\")\n"
+new = "import importlib\nimport shutil\nimport subprocess\n\nimportlib.import_module(\"boepie.\" + \"stimela.runner\")\n"
 tests = ["tests/test_architecture.py::test_the_global_commands_run_without_the_stack"]
 
 [[injection]]
-label = "the pipeline imports the command line"
-file = "src/boepie/pipeline/runner.py"
+label = "a domain module imports the command line"
+file = "src/boepie/stimela/runner.py"
 old = "import os\nimport subprocess\n"
 new = "import os\nimport subprocess\n\nimport click\n"
-tests = ["tests/test_architecture.py::test_a_pipeline_module_imports_no_protocol_and_no_command_line[boepie.pipeline.runner]"]
+tests = ["tests/test_architecture.py::test_a_domain_module_imports_no_protocol_and_no_command_line[boepie.stimela.runner]"]
 
 [[injection]]
-label = "the pipeline imports the protocol"
-file = "src/boepie/pipeline/cabs.py"
+label = "a stimela module imports the ms domain"
+file = "src/boepie/stimela/runner.py"
+old = "import os\nimport subprocess\n"
+new = "import os\nimport subprocess\n\nfrom boepie.ms import extraction\n"
+tests = ["tests/test_architecture.py::test_a_domain_module_imports_no_other_domain[boepie.stimela.runner]"]
+
+[[injection]]
+label = "an ms module imports the stimela domain inside a function"
+file = "src/boepie/ms/extraction.py"
+old = "import contextlib\nimport os\n"
+new = "import contextlib\nimport os\n\n\ndef _reach() -> None:\n    from boepie.stimela import configuration\n"
+tests = ["tests/test_architecture.py::test_a_domain_module_imports_no_other_domain[boepie.ms.extraction]"]
+
+[[injection]]
+label = "a domain module imports the protocol"
+file = "src/boepie/stimela/cabs.py"
 old = "import fnmatch\n"
 new = "import fnmatch\n\nfrom fastmcp import Context\n"
-tests = ["tests/test_architecture.py::test_a_pipeline_module_imports_no_protocol_and_no_command_line[boepie.pipeline.cabs]"]
+tests = ["tests/test_architecture.py::test_a_domain_module_imports_no_protocol_and_no_command_line[boepie.stimela.cabs]"]
 
 # --- exact MeasurementSet quantities (step 1a, concerns #34, #35) ----------
 
 [[injection]]
 label = "the flag fraction is read from the first rows"
-file = "src/boepie/pipeline/ms/extraction.py"
+file = "src/boepie/ms/extraction.py"
 old = 'as TOTAL from $tb"'
 new = 'as TOTAL from $tb where rownr() < 1000"'
-tests = ["tests/stack/test_measurement_set_extraction.py::test_the_flagged_fraction_counts_every_row"]
+tests = ["tests/stack/test_ms_extraction.py::test_the_flagged_fraction_counts_every_row"]
 
 [[injection]]
 label = "a row flag is ignored"
-file = "src/boepie/pipeline/ms/extraction.py"
+file = "src/boepie/ms/extraction.py"
 old = '"FLAG || FLAG_ROW" if'
 new = '"FLAG" if'
-tests = ["tests/stack/test_measurement_set_extraction.py::test_a_row_flag_flags_every_cell_of_its_row"]
+tests = ["tests/stack/test_ms_extraction.py::test_a_row_flag_flags_every_cell_of_its_row"]
 
 [[injection]]
 label = "every antenna pair counts as a baseline, with data or not"
-file = "src/boepie/pipeline/ms/extraction.py"
+file = "src/boepie/ms/extraction.py"
 old = "    lengths = np.linalg.norm(positions[antenna1] - positions[antenna2], axis=1)\n"
 new = "    antenna1, antenna2 = np.triu_indices(len(positions), 1)\n    lengths = np.linalg.norm(positions[antenna1] - positions[antenna2], axis=1)\n"
-tests = ["tests/stack/test_measurement_set_extraction.py::test_baselines_are_the_physical_lengths_of_the_pairs_with_data"]
+tests = ["tests/stack/test_ms_extraction.py::test_baselines_are_the_physical_lengths_of_the_pairs_with_data"]
 
 [[injection]]
 label = "an autocorrelation counts as a baseline"
-file = "src/boepie/pipeline/ms/extraction.py"
+file = "src/boepie/ms/extraction.py"
 old = ' where ANTENNA1 != ANTENNA2"'
 new = '"'
-tests = ["tests/stack/test_measurement_set_extraction.py::test_baselines_are_the_physical_lengths_of_the_pairs_with_data"]
+tests = ["tests/stack/test_ms_extraction.py::test_baselines_are_the_physical_lengths_of_the_pairs_with_data"]
 
 # --- the kennis pack (step 1b) ---------------------------------------------
 
@@ -512,35 +526,35 @@ tests = ["tests/test_dependencies.py::test_the_build_backend_admits_the_uv_that_
 
 [[injection]]
 label = "availability is read from metadata, so a hidden package counts as present"
-file = "src/boepie/availability.py"
+file = "src/boepie/runtime/availability.py"
 old = 'if importlib.util.find_spec(package.import_name) is None'
 new = 'if False'
 tests = ["tests/test_availability.py::test_an_unavailable_tool_says_so_where_the_agent_first_reads_it"]
 
 [[injection]]
 label = "only the first missing package is named"
-file = "src/boepie/refusals.py"
+file = "src/boepie/runtime/refusals.py"
 old = 'names = " and ".join(package.distribution for package in missing)'
 new = 'names = missing[0].distribution'
 tests = ["tests/test_availability.py::test_every_missing_package_of_a_group_is_named"]
 
 [[injection]]
 label = "the refusal leaves out the environment"
-file = "src/boepie/refusals.py"
+file = "src/boepie/runtime/refusals.py"
 old = '''f"runs in ({environment}), so {tool} cannot answer. Install into that "'''
 new = '''f"runs in, so {tool} cannot answer. Install into that "'''
 tests = ["tests/test_availability.py::test_without_casacore_a_measurement_set_tool_refuses_and_says_how_to_fix_it"]
 
 [[injection]]
 label = "the refusal leaves out the install command"
-file = "src/boepie/refusals.py"
+file = "src/boepie/runtime/refusals.py"
 old = '''f"environment with `{group.install_command}`, then restart the MCP server."'''
 new = '''f"environment, then restart the MCP server."'''
 tests = ["tests/test_availability.py::test_without_stimela_a_stimela_tool_refuses_and_says_how_to_fix_it"]
 
 [[injection]]
 label = "the refusal leaves out the other tools disabled with it"
-file = "src/boepie/refusals.py"
+file = "src/boepie/runtime/refusals.py"
 old = '''    return f" Unavailable for the same reason: {', '.join(others)}."'''
 new = '''    return ""'''
 tests = ["tests/test_availability.py::test_without_casacore_a_measurement_set_tool_refuses_and_says_how_to_fix_it"]
@@ -567,10 +581,10 @@ new = "    missing = missing_packages(group) or tuple(p for g in TOOL_GROUPS for
 tests = ["tests/stack/test_availability_with_stack.py::test_without_casacore_the_stimela_tools_still_answer"]
 
 [[injection]]
-label = "the server imports the pipeline at its top again"
+label = "the server imports a domain package at its top again"
 file = "src/boepie/server.py"
-old = "from boepie.status import status_report\n"
-new = "from boepie.status import status_report\nimport boepie.pipeline.measurement_set\n"
+old = "from boepie.runtime.status import status_report\n"
+new = "from boepie.runtime.status import status_report\nimport boepie.ms.tools\n"
 tests = ["tests/test_availability.py::test_the_server_builds_in_a_fresh_interpreter_without_a_package"]
 
 # --- runtime status and doctor (unit step2b) --------------------------------
@@ -584,28 +598,28 @@ tests = ["tests/test_runtime_status.py::test_the_status_tool_is_listed_whatever_
 
 [[injection]]
 label = "the report gives the base interpreter's prefix, not the environment's"
-file = "src/boepie/status.py"
+file = "src/boepie/runtime/status.py"
 old = 'f"environment: {sys.prefix}",'
 new = 'f"environment: {sys.base_prefix}",'
 tests = ["tests/test_runtime_status.py::test_the_report_names_the_environment_boepie_runs_in"]
 
 [[injection]]
 label = "a package is judged by its metadata alone"
-file = "src/boepie/status.py"
+file = "src/boepie/runtime/status.py"
 old = "    importable = importlib.util.find_spec(package.import_name) is not None\n"
 new = "    importable = metadata_version is not None\n"
 tests = ["tests/test_runtime_status.py::test_a_hidden_package_is_reported_and_its_group_unavailable"]
 
 [[injection]]
 label = "an unavailable group leaves out the install command"
-file = "src/boepie/status.py"
+file = "src/boepie/runtime/status.py"
 old = 'f"install with `{group.install_command}`, then restart the MCP server"'
 new = 'f"then restart the MCP server"'
 tests = ["tests/test_runtime_status.py::test_a_hidden_package_is_reported_and_its_group_unavailable"]
 
 [[injection]]
 label = "a broken group leaves out its import error"
-file = "src/boepie/status.py"
+file = "src/boepie/runtime/status.py"
 old = 'f"{group.name} tools: unavailable - importing {module} failed: {error}; "'
 new = 'f"{group.name} tools: unavailable - importing {module} failed; "'
 tests = ["tests/test_runtime_status.py::test_a_broken_group_is_reported_with_its_import_error"]
@@ -626,7 +640,7 @@ tests = ["tests/stack/test_runtime_status_with_stack.py::test_doctor_succeeds_an
 
 [[injection]]
 label = "the report shows the group's declared tools rather than those it loaded"
-file = "src/boepie/status.py"
+file = "src/boepie/runtime/status.py"
 old = "return f\"{group.name} tools: available ({', '.join(name for name, _ in functions)})\""
 new = "return f\"{group.name} tools: available ({', '.join(group.tools[:1])})\""
 tests = ["tests/test_runtime_status.py::test_an_available_group_lists_its_tools"]
@@ -649,7 +663,7 @@ tests = ["tests/stack/test_instructions.py::test_the_block_names_the_words_every
 
 [[injection]]
 label = "a refusal stops opening with the words the block quotes"
-file = "src/boepie/refusals.py"
+file = "src/boepie/runtime/refusals.py"
 old = 'f"Unavailable here: importing {module} failed'
 new = 'f"Cannot run here: importing {module} failed'
 tests = ["tests/stack/test_instructions.py::test_the_block_names_the_words_every_refusal_opens_with"]
@@ -665,35 +679,35 @@ tests = ["tests/stack/test_instructions.py::test_every_case_points_to_the_runtim
 
 [[injection]]
 label = "an entry matches whatever the install source"
-file = "src/boepie/compatibility.py"
+file = "src/boepie/runtime/compatibility.py"
 old = "            and isinstance(package.source, FromIndex)\n"
 new = ""
 tests = ["tests/test_compatibility.py::test_the_forks_match_nothing_although_their_versions_are_the_released_ones"]
 
 [[injection]]
 label = "an entry matches whatever the version"
-file = "src/boepie/compatibility.py"
+file = "src/boepie/runtime/compatibility.py"
 old = "            and package.version in problem.versions\n"
 new = ""
 tests = ["tests/test_compatibility.py::test_a_version_outside_an_entry_matches_nothing"]
 
 [[injection]]
 label = "a git install is read as one from an index"
-file = "src/boepie/compatibility.py"
+file = "src/boepie/runtime/compatibility.py"
 old = '        return FromGit(url=url, commit=str(vcs_info.get("commit_id", "")))'
 new = "        return FromIndex()"
 tests = ["tests/test_compatibility.py::test_a_git_install_is_read_with_its_url_and_commit"]
 
 [[injection]]
 label = "a local directory install is not recognised"
-file = "src/boepie/compatibility.py"
+file = "src/boepie/runtime/compatibility.py"
 old = "    if isinstance(dir_info, dict):\n"
 new = "    if False:\n"
 tests = ["tests/test_compatibility.py::test_a_local_directory_install_is_read_as_one"]
 
 [[injection]]
 label = "the advice leaves out what retires the entry"
-file = "src/boepie/compatibility.py"
+file = "src/boepie/runtime/compatibility.py"
 old = '        f"Not needed once {match.problem.retired_when}."'
 new = '        f"."'
 tests = ["tests/test_compatibility.py::test_the_advice_names_the_package_its_source_the_fix_and_the_retirement"]
@@ -728,7 +742,7 @@ tests = ["tests/stack/test_compatibility_with_stack.py::test_advised_stimela_too
 
 [[injection]]
 label = "the stimela install command gives the released cult-cargo again"
-file = "src/boepie/availability.py"
+file = "src/boepie/runtime/availability.py"
 old = """        '"cult-cargo @ git+https://github.com/kwazzi-jack/cult-cargo.git'
         '@875f3bc5ec998d1a179722e9cac42f63c95ffcf7"'"""
 new = """        "cult-cargo\""""
@@ -736,21 +750,21 @@ tests = ["tests/test_compatibility.py::test_the_stimela_install_command_pins_the
 
 [[injection]]
 label = "the report says no known problem whatever matched"
-file = "src/boepie/status.py"
+file = "src/boepie/runtime/status.py"
 old = '        advice_text(matches) if matches else "no known problem",'
 new = '        "no known problem",'
 tests = ["tests/test_compatibility.py::test_the_status_report_lists_a_match_under_compatibility"]
 
 [[injection]]
 label = "the report drops each package's install source"
-file = "src/boepie/status.py"
+file = "src/boepie/runtime/status.py"
 old = '    return f" ({source})" if source else ""'
 new = '    return ""'
 tests = ["tests/stack/test_runtime_status_with_stack.py::test_doctor_names_the_forks_this_environment_holds_and_finds_no_known_problem"]
 
 [[injection]]
 label = "a shared fix is printed once per match"
-file = "src/boepie/compatibility.py"
+file = "src/boepie/runtime/compatibility.py"
 old = "    fixes = dict.fromkeys(match.problem.fix for match in matches)\n"
 new = "    fixes = [match.problem.fix for match in matches]\n"
 tests = ["tests/test_compatibility.py::test_a_fix_shared_by_two_matches_is_given_once"]
@@ -759,45 +773,45 @@ tests = ["tests/test_compatibility.py::test_a_fix_shared_by_two_matches_is_given
 
 [[injection]]
 label = "an MS with no rows is read as though it had some"
-file = "src/boepie/pipeline/ms/extraction.py"
+file = "src/boepie/ms/extraction.py"
 old = "        if metadata[\"number_of_rows\"] == 0:\n            raise EmptyMeasurementSet(ms_path, _subtable_rows(ms_path))\n"
 new = ""
-tests = ["tests/stack/test_measurement_set_edges.py::test_the_summary_of_an_empty_ms_says_it_is_empty"]
+tests = ["tests/stack/test_ms_edges.py::test_the_summary_of_an_empty_ms_says_it_is_empty"]
 
 [[injection]]
 label = "an empty MS is told to check its path"
-file = "src/boepie/pipeline/measurement_set.py"
+file = "src/boepie/ms/tools.py"
 old = "    except EmptyMeasurementSet as exc:\n        return f\"{_collapse(str(exc))}.\"\n"
 new = ""
-tests = ["tests/stack/test_measurement_set_edges.py::test_the_info_of_an_empty_ms_says_it_is_empty"]
+tests = ["tests/stack/test_ms_edges.py::test_the_info_of_an_empty_ms_says_it_is_empty"]
 
 [[injection]]
 label = "an empty antenna table is averaged"
-file = "src/boepie/pipeline/ms/extraction.py"
+file = "src/boepie/ms/extraction.py"
 old = '        if n_antennas > 0 and "POSITION" in tb.colnames():'
 new = '        if "POSITION" in tb.colnames():'
-tests = ["tests/stack/test_measurement_set_edges.py::test_an_empty_antenna_table_is_zero_antennas_not_a_crash"]
+tests = ["tests/stack/test_ms_edges.py::test_an_empty_antenna_table_is_zero_antennas_not_a_crash"]
 
 [[injection]]
 label = "a data column is judged by its first rows"
-file = "src/boepie/pipeline/ms/extraction.py"
+file = "src/boepie/ms/extraction.py"
 old = "    return sorted({int(row) for row in np.linspace(0, n_rows - 1, count)})"
 new = "    return list(range(count))"
-tests = ["tests/stack/test_measurement_set_edges.py::test_data_that_starts_late_is_found_nonzero"]
+tests = ["tests/stack/test_ms_edges.py::test_data_that_starts_late_is_found_nonzero"]
 
 [[injection]]
 label = "a column's shape is printed as a list"
-file = "src/boepie/pipeline/ms/extraction.py"
+file = "src/boepie/ms/extraction.py"
 old = '    return f"{shape[0]} {channels} x {shape[1]} {correlations}"'
 new = '    return f"{shape}"'
-tests = ["tests/stack/test_measurement_set_edges.py::test_the_column_info_is_words_with_its_shape_and_how_it_was_sampled"]
+tests = ["tests/stack/test_ms_edges.py::test_the_column_info_is_words_with_its_shape_and_how_it_was_sampled"]
 
 [[injection]]
 label = "the column info leaves out how many rows were read"
-file = "src/boepie/pipeline/ms/extraction.py"
+file = "src/boepie/ms/extraction.py"
 old = '            basis = f"all zero (read {rows_read} of {n_rows} rows across the table)"'
 new = '            basis = "all zero"'
-tests = ["tests/stack/test_measurement_set_edges.py::test_an_all_zero_column_says_how_many_rows_were_read"]
+tests = ["tests/stack/test_ms_edges.py::test_an_all_zero_column_says_how_many_rows_were_read"]
 
 # --- docs-readme: the README, the help text, the server version, the pack's files
 
@@ -849,48 +863,48 @@ tests = ["tests/test_readme.py::test_the_version_is_the_installed_distribution_s
 
 [[injection]]
 label = "every distribution is treated as editable"
-file = "src/boepie/pipeline/stimela_config.py"
+file = "src/boepie/stimela/configuration.py"
 old = '''    return isinstance(dir_info, dict) and dir_info.get("editable") is True'''
 new = '''    return True'''
-tests = ["tests/stack/test_pipeline_stimela_config.py::test_discovery_does_not_follow_a_pth_of_a_distribution_not_installed_editable"]
+tests = ["tests/stack/test_stimela_configuration.py::test_discovery_does_not_follow_a_pth_of_a_distribution_not_installed_editable"]
 
 [[injection]]
 label = "an editable install's .pth path is not followed"
-file = "src/boepie/pipeline/stimela_config.py"
+file = "src/boepie/stimela/configuration.py"
 old = '''        if name.endswith(".pth"):'''
 new = '''        if name.endswith(".pth-never"):'''
-tests = ["tests/stack/test_pipeline_stimela_config.py::test_discovery_finds_a_library_installed_editable_through_a_pth_path"]
+tests = ["tests/stack/test_stimela_configuration.py::test_discovery_finds_a_library_installed_editable_through_a_pth_path"]
 
 [[injection]]
 label = "a setuptools editable finder is not read"
-file = "src/boepie/pipeline/stimela_config.py"
+file = "src/boepie/stimela/configuration.py"
 old = '''        elif name.startswith("__editable___") and name.endswith("_finder.py"):'''
 new = '''        elif name.startswith("__never___") and name.endswith("_finder.py"):'''
-tests = ["tests/stack/test_pipeline_stimela_config.py::test_discovery_finds_a_library_installed_editable_through_a_finder"]
+tests = ["tests/stack/test_stimela_configuration.py::test_discovery_finds_a_library_installed_editable_through_a_finder"]
 
 [[injection]]
 label = "the finder's annotated MAPPING is not recognised"
-file = "src/boepie/pipeline/stimela_config.py"
+file = "src/boepie/stimela/configuration.py"
 old = '''        if isinstance(statement, ast.AnnAssign):'''
 new = '''        if False and isinstance(statement, ast.AnnAssign):'''
-tests = ["tests/stack/test_pipeline_stimela_config.py::test_discovery_finds_a_library_installed_editable_through_a_finder"]
+tests = ["tests/stack/test_stimela_configuration.py::test_discovery_finds_a_library_installed_editable_through_a_finder"]
 
 [[injection]]
 label = "a layered recipe is finalized against the global config"
-file = "src/boepie/pipeline/stimela_config.py"
+file = "src/boepie/stimela/configuration.py"
 old = '''        stimela.CONFIG = self.config
 '''
 new = ""
-tests = ["tests/stack/test_pipeline_recipes.py::test_get_recipe_docs_finalizes_a_recipe_against_its_own_includes"]
+tests = ["tests/stack/test_stimela_recipes.py::test_get_recipe_docs_finalizes_a_recipe_against_its_own_includes"]
 
 [[injection]]
 label = "the global config is not restored after finalizing a recipe"
-file = "src/boepie/pipeline/stimela_config.py"
+file = "src/boepie/stimela/configuration.py"
 old = '''        finally:
             stimela.CONFIG = previous
         return recipe'''
 new = '''        return recipe'''
-tests = ["tests/stack/test_pipeline_recipes.py::test_documenting_a_layered_recipe_leaves_the_global_config_as_it_was"]
+tests = ["tests/stack/test_stimela_recipes.py::test_documenting_a_layered_recipe_leaves_the_global_config_as_it_was"]
 
 # --- issue templates
 
@@ -928,33 +942,33 @@ tests = ["tests/test_issue_templates.py::test_each_form_has_what_github_requires
 
 [[injection]]
 label = "centred table lines keep their padding"
-file = "src/boepie/pipeline/recipe.py"
+file = "src/boepie/stimela/recipe.py"
 old = "        margin = min(_indentation(line) for line in lines[index:end])"
 new = "        margin = 0"
 tests = [
-    "tests/stack/test_pipeline_tools.py::test_a_centred_block_is_moved_to_the_left_margin_keeping_its_alignment",
-    "tests/stack/test_pipeline_tools.py::test_a_real_run_answers_without_centring_padding",
+    "tests/stack/test_stimela_tools.py::test_a_centred_block_is_moved_to_the_left_margin_keeping_its_alignment",
+    "tests/stack/test_stimela_tools.py::test_a_real_run_answers_without_centring_padding",
 ]
 
 [[injection]]
 label = "an ordinary indented log line is taken for centring padding"
-file = "src/boepie/pipeline/recipe.py"
+file = "src/boepie/stimela/recipe.py"
 old = "_CENTRING_PADDING = 100"
 new = "_CENTRING_PADDING = 4"
-tests = ["tests/stack/test_pipeline_tools.py::test_a_centred_block_is_moved_to_the_left_margin_keeping_its_alignment"]
+tests = ["tests/stack/test_stimela_tools.py::test_a_centred_block_is_moved_to_the_left_margin_keeping_its_alignment"]
 
 # --- GitHub #20: pre-releases
 
 [[injection]]
 label = "the stimela install command allows every pre-release again"
-file = "src/boepie/availability.py"
+file = "src/boepie/runtime/availability.py"
 old = "        'uv add \"stimela>=2.2.0rc1\" '"
 new = "        'uv add --prerelease=allow \"stimela>=2.2.0rc1\" '"
 tests = ["tests/test_compatibility.py::test_no_install_command_allows_every_pre_release"]
 
 [[injection]]
 label = "a pre-release nobody asked for counts as expected"
-file = "src/boepie/availability.py"
+file = "src/boepie/runtime/availability.py"
 old = '''frozenset({"stimela", "scabha", "cult-cargo"})'''
 new = '''frozenset({"stimela", "scabha", "cult-cargo", "numpy"})'''
 tests = [
@@ -964,21 +978,21 @@ tests = [
 
 [[injection]]
 label = "expected pre-releases are compared by raw name"
-file = "src/boepie/compatibility.py"
+file = "src/boepie/runtime/compatibility.py"
 old = '''        if canonicalize_name(package.name) in expected:'''
 new = '''        if package.name in EXPECTED_PRERELEASES:'''
 tests = ["tests/test_compatibility.py::test_a_pre_release_nobody_asked_for_is_reported"]
 
 [[injection]]
 label = "only development releases count as pre-releases"
-file = "src/boepie/compatibility.py"
+file = "src/boepie/runtime/compatibility.py"
 old = '''            if Version(package.version).is_prerelease:'''
 new = '''            if Version(package.version).is_devrelease:'''
 tests = ["tests/test_compatibility.py::test_a_pre_release_nobody_asked_for_is_reported"]
 
 [[injection]]
 label = "the advice leaves out the command that returns to releases"
-file = "src/boepie/compatibility.py"
+file = "src/boepie/runtime/compatibility.py"
 old = '''            f"`uv lock {upgrades}`, then `uv sync`. "'''
 new = '''            "a fresh lock. "'''
 tests = ["tests/test_compatibility.py::test_the_status_report_names_each_unexpected_pre_release_and_how_to_leave_it"]
@@ -989,3 +1003,10 @@ file = "src/boepie/server.py"
 old = '''prereleases=unexpected_prereleases())'''
 new = '''prereleases=())'''
 tests = ["tests/test_compatibility.py::test_the_status_tool_reports_the_pre_releases_of_its_own_environment"]
+
+[[injection]]
+label = "quiet silences an error that aborts the command"
+file = "src/boepie/_display.py"
+old = "        # Text(style=...) would make `failure` the base style of everything\n"
+new = "        if _quiet:\n            return\n        # Text(style=...) would make `failure` the base style of everything\n"
+tests = ["tests/test_display.py::test_quiet_never_suppresses_an_error"]

@@ -17,7 +17,7 @@ from click.testing import CliRunner
 from fastmcp import Client
 
 from boepie import __version__, cli
-from boepie.availability import RequiredPackage, ToolGroup
+from boepie.runtime.availability import RequiredPackage, ToolGroup
 from boepie.server import create_server
 
 
