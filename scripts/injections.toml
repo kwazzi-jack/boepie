@@ -518,7 +518,7 @@ tests = ["tests/test_dialect.py::test_the_local_interpreter_and_the_declared_flo
 [[injection]]
 label = "the build backend excludes the uv that builds it"
 file = "pyproject.toml"
-old = 'requires = ["uv_build>=0.13.5,<0.14.0"]'
+old = 'requires = ["uv_build>=0.14.0,<0.15.0"]'
 new = 'requires = ["uv_build>=0.12.16,<0.13.0"]'
 tests = ["tests/test_dependencies.py::test_the_build_backend_admits_the_uv_that_builds_it"]
 
