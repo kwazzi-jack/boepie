@@ -102,12 +102,12 @@ async def test_an_unavailable_tool_says_so_where_the_agent_first_reads_it(
 async def test_every_missing_package_of_a_group_is_named(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    _hide(monkeypatch, "casacore", "numpy")
+    _hide(monkeypatch, "casacore", "numpy", "daskms", "xarray")
 
     text = await _call("ms_info", {})
 
-    # The phrase, not the names alone: the install command names both too.
-    assert "python-casacore and numpy are not installed" in text
+    # The phrase, not the names alone: the install command names them too.
+    assert "python-casacore, numpy, dask-ms and xarray are not installed" in text
 
 
 async def test_a_package_that_is_present_but_fails_to_import_is_refused_with_its_error(

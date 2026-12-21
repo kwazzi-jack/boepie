@@ -1277,3 +1277,10 @@ file = "src/boepie/ms/tools.py"
 old = "        if limit is not None and limit < 1:"
 new = "        if limit is not None and limit < 0:"
 tests = ["tests/stack/test_ms_statistics.py::test_a_limit_below_one_is_refused"]
+
+[[injection]]
+label = "missing packages are listed with an and between every pair"
+file = "src/boepie/runtime/availability.py"
+old = '''    return names[0] if len(names) == 1 else f"{', '.join(names[:-1])} and {names[-1]}"'''
+new = '''    return " and ".join(names)'''
+tests = ["tests/test_availability.py::test_every_missing_package_of_a_group_is_named"]

@@ -406,10 +406,14 @@ def test_a_limit_below_one_is_refused(limit: str) -> None:
 
 
 def test_a_column_whose_cells_read_are_all_flagged_says_so(tmp_path: Path) -> None:
-    """An empty table alone would not say why there is no amplitude or noise."""
+    """An empty table alone would not say why there is no amplitude or noise.
+    Flagged cells hold NaN, as a column never written may hold anything:
+    arithmetic on them must not reach the answer or raise."""
     path = tmp_path / "all-flagged.ms"
     rows = build_measurement_set(path, _layout())
-    write_column(path, "FLAG", np.ones((len(rows), _CHANNELS, _CORRELATIONS), dtype=bool))
+    shape = (len(rows), _CHANNELS, _CORRELATIONS)
+    write_column(path, "FLAG", np.ones(shape, dtype=bool))
+    write_column(path, "DATA", np.full(shape, np.nan + 1j * np.inf, dtype=np.complex64))
 
     text = ms_statistics(ms=[str(path)], statistics=["amplitude", "noise"])
 

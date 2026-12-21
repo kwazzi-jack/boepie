@@ -14,7 +14,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import assert_never
 
-from boepie.runtime.availability import RequiredPackage, ToolGroup
+from boepie.runtime.availability import RequiredPackage, ToolGroup, names_in_words
 
 
 @dataclass(frozen=True)
@@ -56,7 +56,7 @@ def refusal_text(refusal: Refusal) -> str:
     """The refusal in words, opening with 'Unavailable here:' so a tool list shows it."""
     match refusal:
         case PackageMissing(tool=tool, missing=missing, environment=environment, group=group):
-            names = " and ".join(package.distribution for package in missing)
+            names = names_in_words(missing)
             verb = "is" if len(missing) == 1 else "are"
             return (
                 f"Unavailable here: {names} {verb} not installed in the environment boepie "

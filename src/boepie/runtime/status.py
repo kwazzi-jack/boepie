@@ -32,6 +32,7 @@ from boepie.runtime.availability import (
     GroupReady,
     RequiredPackage,
     ToolGroup,
+    names_in_words,
 )
 from boepie.runtime.compatibility import (
     KNOWN_PROBLEMS,
@@ -81,7 +82,7 @@ def _group_line(group: ToolGroup, outcome: GroupOutcome) -> str:
         case GroupReady(functions=functions):
             return f"{group.name} tools: available ({', '.join(name for name, _ in functions)})"
         case GroupMissing(missing=missing):
-            names = " and ".join(package.distribution for package in missing)
+            names = names_in_words(missing)
             verb = "is" if len(missing) == 1 else "are"
             return (
                 f"{group.name} tools: unavailable - {names} {verb} not installed; "

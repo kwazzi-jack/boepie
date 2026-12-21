@@ -304,11 +304,16 @@ class _ChunkInputs:
 
 
 def _values_of(kind: Kind, visibilities: np.ndarray, usable: np.ndarray) -> FloatArray:
+    """The usable cells' values. For noise ``visibilities`` holds each pair as
+    (later, earlier) on its last axis, and only usable pairs are subtracted:
+    a flagged cell may hold anything, NaN or infinity included."""
     chosen = visibilities[usable]
     if kind == "amplitude":
         values = np.abs(chosen).astype(np.float64)
     else:
-        values = np.concatenate([chosen.real, chosen.imag]).astype(np.float64)
+        with np.errstate(invalid="ignore", over="ignore"):
+            difference = chosen[:, 0] - chosen[:, 1]
+        values = np.concatenate([difference.real, difference.imag]).astype(np.float64)
     finite: FloatArray = values[np.isfinite(values)]
     return finite
 
@@ -626,7 +631,7 @@ def _read_plan(
             sources.append(
                 (
                     "noise",
-                    arrays["visibilities"][1:] - arrays["visibilities"][:-1],
+                    da.stack([arrays["visibilities"][1:], arrays["visibilities"][:-1]], axis=-1),
                     usable[1:] & usable[:-1] & paired[:, None, None],
                     antenna1[1:],
                     antenna2[1:],

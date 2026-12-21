@@ -16,7 +16,7 @@ A global module: it imports no domain package and none of the stack.
 from __future__ import annotations
 
 import importlib.util
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from typing import Any
 
@@ -91,6 +91,13 @@ MEASUREMENT_SET = ToolGroup(
 )
 
 TOOL_GROUPS: tuple[ToolGroup, ...] = (STIMELA, MEASUREMENT_SET)
+
+
+def names_in_words(packages: Sequence[RequiredPackage]) -> str:
+    """Distribution names as a sentence lists them: "a", "a and b", "a, b and c"."""
+    names = [package.distribution for package in packages]
+    return names[0] if len(names) == 1 else f"{', '.join(names[:-1])} and {names[-1]}"
+
 
 # The pre-releases an install command above asks for by name: every one of
 # them is a pre-release today (stimela 2.2.0rc1 and the two forks, which call
