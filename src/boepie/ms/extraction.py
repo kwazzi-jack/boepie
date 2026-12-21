@@ -1,7 +1,8 @@
 """Extract metadata from CASA MeasurementSets via python-casacore.
 
 Reads observation/antenna/spectral window/field/polarization subtables and
-samples the main table for time, UV, flag, and scan information. Returns a
+aggregates the main table's scalar columns by TaQL for time, uv and scan information,
+never reading FLAG or a visibility column whole. Returns a
 plain ``dict`` consumable by :class:`boepie.ms.metadata.MSInfo`.
 
 Adapted from snoepie.utilities.measurement_set, with the astropy-based MJD
@@ -12,6 +13,7 @@ to depend on astropy.
 from __future__ import annotations
 
 import contextlib
+import math
 import os
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
@@ -158,7 +160,7 @@ def extract_ms_metadata(ms_path: Path) -> dict[str, Any]:
     """Extract metadata from a MeasurementSet into a flat dict.
 
     Opens the main table plus each subtable once, samples the main table
-    for time/UV/flag info, and attaches filesystem stats. The result is
+    for time, uv and scan info, and attaches filesystem stats. The result is
     designed to be passed straight into ``MSInfo(**metadata)``.
     """
     metadata: dict[str, Any] = {"path": ms_path}
@@ -186,11 +188,8 @@ def extract_ms_metadata(ms_path: Path) -> dict[str, Any]:
         metadata.update(read_field_table(ms_path))
         metadata.update(read_polarization_table(ms_path))
 
-        if metadata["number_of_rows"] > 0:
-            metadata.update(extract_time_info(tb))
-            metadata.update(extract_uv_info(tb))
-            metadata.update(extract_flag_info(tb))
-            metadata.update(extract_scan_info(tb))
+        metadata.update(extract_time_and_scans(tb, metadata["field_names"], ms_path))
+        metadata.update(extract_uv_info(tb))
 
         n_ant = metadata.get("number_of_antennas", 0)
         metadata["number_of_baselines"] = n_ant * (n_ant - 1) // 2
@@ -249,8 +248,9 @@ def read_antenna_table(ms_path: Path) -> dict[str, Any]:
         return {
             "number_of_antennas": 0,
             "antenna_names": [],
-            "antenna_positions": None,
-            "array_center": None,
+            "antenna_positions_m": None,
+            "array_center_m": None,
+            "dish_diameters_m": [],
         }
 
     tb = table(str(ant_path), ack=False)
@@ -265,11 +265,16 @@ def read_antenna_table(ms_path: Path) -> dict[str, Any]:
             antenna_positions = [tuple(pos) for pos in positions]
             array_center = tuple(np.mean(positions, axis=0))
 
+        dish_diameters: list[float] = []
+        if n_antennas > 0 and "DISH_DIAMETER" in tb.colnames():
+            dish_diameters = sorted({float(size) for size in tb.getcol("DISH_DIAMETER")})
+
         return {
             "number_of_antennas": n_antennas,
             "antenna_names": antenna_names,
-            "antenna_positions": antenna_positions,
-            "array_center": array_center,
+            "antenna_positions_m": antenna_positions,
+            "array_center_m": array_center,
+            "dish_diameters_m": dish_diameters,
         }
     finally:
         tb.close()
@@ -281,10 +286,10 @@ def read_spectral_window_table(ms_path: Path) -> dict[str, Any]:
         return {
             "number_of_spectral_windows": 0,
             "number_of_channels": 0,
-            "central_frequency": 0.0,
-            "channel_width": 0.0,
-            "total_bandwidth": 0.0,
-            "frequency_range": (0.0, 0.0),
+            "central_frequency_hz": 0.0,
+            "channel_width_hz": 0.0,
+            "total_bandwidth_hz": 0.0,
+            "frequency_range_hz": (0.0, 0.0),
             "spectral_window_info": [],
         }
 
@@ -302,9 +307,9 @@ def read_spectral_window_table(ms_path: Path) -> dict[str, Any]:
                 {
                     "spw_id": spw_id,
                     "n_channels": n_channels,
-                    "freq_start": float(chan_freq[0]),
-                    "freq_end": float(chan_freq[-1]),
-                    "chan_width": float(np.abs(chan_width[0])),
+                    "freq_start_hz": float(chan_freq[0]),
+                    "freq_end_hz": float(chan_freq[-1]),
+                    "chan_width_hz": float(np.abs(chan_width[0])),
                 }
             )
             all_freqs.extend(chan_freq)
@@ -316,7 +321,7 @@ def read_spectral_window_table(ms_path: Path) -> dict[str, Any]:
         if n_spw > 0:
             first_spw = spw_info_list[0]
             central_frequency = float(tb.getcell("REF_FREQUENCY", 0))
-            channel_width = first_spw["chan_width"]
+            channel_width = first_spw["chan_width_hz"]
             total_bandwidth = float(tb.getcell("TOTAL_BANDWIDTH", 0))
             number_of_channels = first_spw["n_channels"]
         else:
@@ -328,10 +333,10 @@ def read_spectral_window_table(ms_path: Path) -> dict[str, Any]:
         return {
             "number_of_spectral_windows": n_spw,
             "number_of_channels": number_of_channels,
-            "central_frequency": central_frequency,
-            "channel_width": channel_width,
-            "total_bandwidth": total_bandwidth,
-            "frequency_range": (freq_min, freq_max),
+            "central_frequency_hz": central_frequency,
+            "channel_width_hz": channel_width,
+            "total_bandwidth_hz": total_bandwidth,
+            "frequency_range_hz": (freq_min, freq_max),
             "spectral_window_info": spw_info_list,
         }
     finally:
@@ -344,8 +349,8 @@ def read_field_table(ms_path: Path) -> dict[str, Any]:
         return {
             "number_of_fields": 0,
             "field_names": [],
-            "phase_center_ra": 0.0,
-            "phase_center_dec": 0.0,
+            "phase_center_ra_deg": 0.0,
+            "phase_center_dec_deg": 0.0,
         }
 
     tb = table(str(field_path), ack=False)
@@ -365,8 +370,8 @@ def read_field_table(ms_path: Path) -> dict[str, Any]:
         return {
             "number_of_fields": n_fields,
             "field_names": field_names,
-            "phase_center_ra": ra_deg,
-            "phase_center_dec": dec_deg,
+            "phase_center_ra_deg": ra_deg,
+            "phase_center_dec_deg": dec_deg,
         }
     finally:
         tb.close()
@@ -399,19 +404,97 @@ def read_polarization_table(ms_path: Path) -> dict[str, Any]:
         tb.close()
 
 
-def extract_time_info(tb: table) -> dict[str, Any]:
-    times = tb.getcol("TIME")
-    unique_times = np.unique(times)
-    time_min = mjd_seconds_to_datetime(float(np.min(times)))
-    time_max = mjd_seconds_to_datetime(float(np.max(times)))
-    integration_time = float(tb.getcell("INTERVAL", 0)) if "INTERVAL" in tb.colnames() else None
-    total_obs_time = float(np.max(times) - np.min(times))
+_SCALAR_CHUNK_ROWS = 2_000_000
+
+
+def _distinct_keys(tb: table) -> dict[str, np.ndarray]:
+    """The distinct (FIELD_ID, TIME, INTERVAL) triples, SCAN_NUMBER and STATE_ID values.
+
+    One pass over the scalar columns in chunks of rows, keeping each chunk's
+    distinct values only, so memory follows the number of integrations, not
+    of rows. A missing column reads as zeros.
+    """
+    present = set(tb.colnames())
+    triples: list[np.ndarray] = []
+    scans: list[np.ndarray] = []
+    states: list[np.ndarray] = []
+    for start in range(0, tb.nrows(), _SCALAR_CHUNK_ROWS):
+
+        def read(name: str, start: int = start) -> np.ndarray:
+            if name in present:
+                return np.asarray(tb.getcol(name, startrow=start, nrow=_SCALAR_CHUNK_ROWS))
+            rows = min(_SCALAR_CHUNK_ROWS, tb.nrows() - start)
+            return np.zeros(rows)
+
+        stacked = np.column_stack([read("FIELD_ID"), read("TIME"), read("INTERVAL")])
+        # Rows of one integration repeat their triple; dropping each row equal
+        # to the one before leaves about one row per integration for np.unique.
+        changed = np.ones(len(stacked), dtype=bool)
+        changed[1:] = np.any(stacked[1:] != stacked[:-1], axis=1)
+        triples.append(np.unique(stacked[changed], axis=0))
+        scans.append(np.unique(read("SCAN_NUMBER")))
+        states.append(np.unique(read("STATE_ID")))
     return {
-        "number_of_timesteps": len(unique_times),
-        "time_range": (time_min, time_max),
-        "integration_time": integration_time,
-        "total_observation_time": total_obs_time,
+        "triples": np.unique(np.concatenate(triples), axis=0),
+        "scans": np.unique(np.concatenate(scans)),
+        "states": np.unique(np.concatenate(states)),
     }
+
+
+def extract_time_and_scans(tb: table, field_names: list[str], ms_path: Path) -> dict[str, Any]:
+    """Times, time on source, scans and intents from one pass over the scalar columns.
+
+    TIME is the midpoint of an integration and INTERVAL its length, so the
+    observation runs from t_min - INTERVAL(t_min)/2 to t_max + INTERVAL(t_max)/2.
+    Every distinct INTERVAL is reported: averaged or concatenated data mix
+    them, so the first row's is not the observation's (#43).
+
+    Time on field f: T_f = sum of INTERVAL over the distinct TIME values of
+    rows of field f. Assumes one INTERVAL per (field, TIME), true unless
+    baselines were averaged differently; when a pair has two, T_f would
+    count both, so the answer is None instead.
+    """
+    keys = _distinct_keys(tb)
+    triples = keys["triples"]
+    fields, times, intervals = triples[:, 0].astype(int), triples[:, 1], triples[:, 2]
+    first, last = float(times.min()), float(times.max())
+    result: dict[str, Any] = {
+        "number_of_timesteps": len(np.unique(times)),
+        "time_range": (mjd_seconds_to_datetime(first), mjd_seconds_to_datetime(last)),
+        "integration_times_s": [float(value) for value in np.unique(intervals)],
+        "total_observation_time_s": (last + float(intervals[times == last].max()) / 2.0)
+        - (first - float(intervals[times == first].max()) / 2.0),
+        "number_of_scans": len(keys["scans"]) if "SCAN_NUMBER" in tb.colnames() else None,
+        "state_ids": [int(state) for state in keys["states"]]
+        if "STATE_ID" in tb.colnames()
+        else [],
+        "scan_intents": [],
+        "time_on_source_s": None,
+    }
+    if "INTERVAL" in tb.colnames() and "FIELD_ID" in tb.colnames():
+        pairs = np.unique(triples[:, :2], axis=0)
+        if len(pairs) == len(triples):
+            totals: dict[str, float] = {}
+            for field_id in np.unique(fields):
+                index = int(field_id)
+                name = field_names[index] if index < len(field_names) else f"field {index}"
+                totals[name] = float(intervals[fields == field_id].sum())
+            result["time_on_source_s"] = totals
+    result["scan_intents"] = _intents(ms_path, result["state_ids"])
+    return result
+
+
+def _intents(ms_path: Path, state_ids: list[int]) -> list[str]:
+    """The OBS_MODE of the STATE rows the main table uses."""
+    state_path = ms_path / "STATE"
+    if not state_ids or not state_path.exists():
+        return []
+    with table(str(state_path), ack=False) as state_table:
+        if "OBS_MODE" not in state_table.colnames() or state_table.nrows() == 0:
+            return []
+        modes = state_table.getcol("OBS_MODE")
+    intents = {str(modes[state]) for state in state_ids if 0 <= state < len(modes)}
+    return sorted(intent for intent in intents if intent.strip())
 
 
 def extract_uv_info(tb: table) -> dict[str, Any]:
@@ -424,55 +507,48 @@ def extract_uv_info(tb: table) -> dict[str, Any]:
     uv extent.
     """
     if not {"ANTENNA1", "ANTENNA2"} <= set(tb.colnames()):
-        return {"baseline_lengths": None, "uv_range": None}
+        return {"baseline_lengths_m": None, "uv_range_m": None}
     with table(tb.getkeyword("ANTENNA"), ack=False) as antennas:
         if "POSITION" not in antennas.colnames() or antennas.nrows() == 0:
-            return {"baseline_lengths": None, "uv_range": None}
+            return {"baseline_lengths_m": None, "uv_range_m": None}
         positions = antennas.getcol("POSITION")
     with taql("select distinct ANTENNA1, ANTENNA2 from $tb where ANTENNA1 != ANTENNA2") as pairs:
         if pairs.nrows() == 0:
-            return {"baseline_lengths": None, "uv_range": None}
+            return {"baseline_lengths_m": None, "uv_range_m": None}
         antenna1 = pairs.getcol("ANTENNA1")
         antenna2 = pairs.getcol("ANTENNA2")
     lengths = np.linalg.norm(positions[antenna1] - positions[antenna2], axis=1)
     return {
-        "baseline_lengths": (float(np.min(lengths)), float(np.max(lengths))),
-        "uv_range": None,
+        "baseline_lengths_m": (float(np.min(lengths)), float(np.max(lengths))),
+        "uv_range_m": _uv_range(tb),
     }
 
 
-def extract_flag_info(tb: table) -> dict[str, Any]:
-    """Fraction of all visibility cells flagged, counted over every row.
+_UVW_CHUNK_ROWS = 1_000_000
 
-    FLAG_ROW set flags its whole row whatever FLAG holds. casacore does the
-    counting row by row, so the column is never loaded whole, and rows of
-    different shape (spectral windows with different channel counts) count
-    alike.
+
+def _uv_range(tb: table) -> tuple[float, float] | None:
+    """Shortest and longest projected uv distance sqrt(u^2 + v^2) over every
+    cross-correlation row, in metres: this observation's coverage, w left out.
+
+    Read in chunks of rows (UVW is three numbers a row) rather than by a TaQL
+    expression, which evaluates row by row and is about twenty times slower.
     """
-    if "FLAG" not in tb.colnames():
-        return {"flagged_fraction": 0.0}
-    flagged = "FLAG || FLAG_ROW" if "FLAG_ROW" in tb.colnames() else "FLAG"
-    with taql(
-        f"select gsum(ntrue({flagged})) as FLAGGED, gsum(nelements(FLAG)) as TOTAL from $tb"
-    ) as counts:
-        total = int(counts.getcell("TOTAL", 0))
-        flagged_cells = int(counts.getcell("FLAGGED", 0))
-    return {"flagged_fraction": flagged_cells / total if total else 0.0}
-
-
-def extract_scan_info(tb: table) -> dict[str, Any]:
-    result: dict[str, Any] = {"scan_intents": []}
-    if "SCAN_NUMBER" in tb.colnames():
-        scans = tb.getcol("SCAN_NUMBER")
-        result["number_of_scans"] = len(np.unique(scans))
-    else:
-        result["number_of_scans"] = None
-    if "STATE_ID" in tb.colnames():
-        states = tb.getcol("STATE_ID")
-        result["state_ids"] = np.unique(states).tolist()
-    else:
-        result["state_ids"] = []
-    return result
+    if not {"UVW", "ANTENNA1", "ANTENNA2"} <= set(tb.colnames()):
+        return None
+    shortest = math.inf
+    longest = -math.inf
+    for start in range(0, tb.nrows(), _UVW_CHUNK_ROWS):
+        uvw = tb.getcol("UVW", startrow=start, nrow=_UVW_CHUNK_ROWS)
+        cross = tb.getcol("ANTENNA1", startrow=start, nrow=_UVW_CHUNK_ROWS) != tb.getcol(
+            "ANTENNA2", startrow=start, nrow=_UVW_CHUNK_ROWS
+        )
+        if not np.any(cross):
+            continue
+        distances = np.hypot(uvw[cross, 0], uvw[cross, 1])
+        shortest = min(shortest, float(np.min(distances)))
+        longest = max(longest, float(np.max(distances)))
+    return (shortest, longest) if longest >= 0 else None
 
 
 def read_history_table(ms_path: Path) -> dict[str, Any]:

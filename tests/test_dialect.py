@@ -16,8 +16,8 @@ import tomlkit
 
 REPOSITORY = Path(__file__).resolve().parent.parent
 FLOOR = (3, 12)
-# Nothing runs 3.15, and python-casacore has no wheel for it (concern #32).
-CEILING = (3, 15)
+# cult-cargo 0.2.1 and dask-ms 0.2.32 declare <3.14 (Brian, 2026-12-21).
+CEILING = (3, 14)
 
 
 def _python_files() -> list[Path]:

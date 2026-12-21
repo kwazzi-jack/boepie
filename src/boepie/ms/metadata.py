@@ -1,19 +1,19 @@
 """MSInfo: lightweight metadata for a MeasurementSet.
 
 Ported from snoepie.typings.measurement_set. Provides structured access to
-observational, array, frequency, temporal, spatial, polarization, data
-quality, UV coverage, file system, and software metadata for a single MS.
+observational, array, frequency, temporal, spatial, polarization,
+UV coverage, file system, and software metadata for a single MS.
 The display groups drive the section-filtering used by the MCP tools.
 """
 
 from __future__ import annotations
 
+import math
 from collections.abc import Callable
-from datetime import datetime, timedelta
+from datetime import datetime
 from pathlib import Path
 from typing import Annotated, Any, ClassVar, Self
 
-import numpy as np
 from pydantic import (
     BaseModel,
     ConfigDict,
@@ -25,39 +25,29 @@ from pydantic import (
 
 from boepie.ms.extraction import extract_ms_metadata
 
-# -- Per-field formatters for F3 rendering --
+# The speed of light in vacuum, exact by the SI definition of the metre.
+SPEED_OF_LIGHT_M_S = 299_792_458.0
+_ARCSEC_PER_RADIAN = 180.0 / math.pi * 3600.0
+
+# -- Per-field formatters --
 # Each formatter receives the raw attribute value and returns either a
-# string (the rendered value) or None (skip this field). Anything not in
-# this dict falls through to _format_generic, so this stays data-driven
-# rather than a nested if-else.
+# string (the rendered value) or None (skip this field). The unit is in the
+# field's name, so a value renders as a bare number. Anything not in this
+# dict falls through to _format_generic.
 
 
-def _fmt_freq_hz(value: float) -> str:
-    return f"{value:.6g} Hz"
-
-
-def _fmt_freq_range(value: tuple[float, float]) -> str:
-    return f"{value[0] / 1e9:.3f} GHz to {value[1] / 1e9:.3f} GHz"
-
-
-def _fmt_channel_width(value: float) -> str:
-    return f"{value / 1e3:.3f} kHz"
-
-
-def _fmt_size_mb(value: float) -> str:
-    return f"{value:.1f} MB"
-
-
-def _fmt_fraction(value: float) -> str:
-    return f"{value:.1%}"
-
-
-def _fmt_baseline_range(value: tuple[float, float]) -> str:
-    return f"{value[0]:.1f} m to {value[1]:.1f} m"
+def _fmt_range(value: tuple[float, float]) -> str:
+    return f"{value[0]:.6g} to {value[1]:.6g}"
 
 
 def _fmt_time_range(value: tuple[datetime, datetime]) -> str:
     return f"{value[0].isoformat()} to {value[1].isoformat()}"
+
+
+def _fmt_seconds_by_name(value: dict[str, float]) -> str | None:
+    if not value:
+        return None
+    return ", ".join(f"{name} {seconds:.6g}" for name, seconds in value.items())
 
 
 def _fmt_spw_info(value: list[dict[str, Any]]) -> str | None:
@@ -65,21 +55,18 @@ def _fmt_spw_info(value: list[dict[str, Any]]) -> str | None:
         return None
     return "; ".join(
         f"spw{entry['spw_id']}:{entry['n_channels']}ch:"
-        f"{entry['freq_start'] / 1e9:.3f}-{entry['freq_end'] / 1e9:.3f}GHz"
+        f"{entry['freq_start_hz'] / 1e9:.3f}-{entry['freq_end_hz'] / 1e9:.3f}GHz"
         for entry in value
     )
 
 
 _FIELD_FORMATTERS: dict[str, Callable[[Any], str | None]] = {
-    "central_frequency": _fmt_freq_hz,
-    "total_bandwidth": _fmt_freq_hz,
-    "channel_width": _fmt_channel_width,
-    "frequency_range": _fmt_freq_range,
-    "baseline_lengths": _fmt_baseline_range,
+    "frequency_range_hz": _fmt_range,
+    "baseline_lengths_m": _fmt_range,
+    "uv_range_m": _fmt_range,
+    "uv_range_wavelengths": _fmt_range,
     "time_range": _fmt_time_range,
-    "size_on_disk_mb": _fmt_size_mb,
-    "flagged_fraction": _fmt_fraction,
-    "unflagged_fraction": _fmt_fraction,
+    "time_on_source_s": _fmt_seconds_by_name,
     "spectral_window_info": _fmt_spw_info,
 }
 
@@ -90,12 +77,10 @@ def _format_generic(value: object) -> str | None:
         return None
     if isinstance(value, Path):
         return str(value)
-    if isinstance(value, list):
+    if isinstance(value, (list, tuple)):
         if not value:
             return None
-        return ", ".join(str(item) for item in value)
-    if isinstance(value, tuple):
-        return ", ".join(str(item) for item in value)
+        return ", ".join(f"{item:.6g}" if isinstance(item, float) else str(item) for item in value)
     if isinstance(value, float):
         return f"{value:.6g}"
     return str(value)
@@ -105,7 +90,7 @@ class MSInfo(BaseModel):
     """Structured metadata snapshot of a MeasurementSet.
 
     Populate via :meth:`from_path`, which opens the MS with python-casacore,
-    reads subtables, samples the main table, and closes everything before
+    reads the subtables and TaQL aggregates of the main table, and closes everything before
     returning. All fields are frozen after construction.
     """
 
@@ -120,29 +105,29 @@ class MSInfo(BaseModel):
         {
             "title": "Observation",
             "key": "observation",
-            "fields": [
-                "telescope",
-                "observer",
-                "project",
-                "observation_date",
-                "observation_id",
-            ],
+            "fields": ["telescope", "observer", "project", "observation_date", "observation_id"],
         },
         {
             "title": "Array",
             "key": "array",
-            "fields": ["number_of_antennas", "antenna_names", "number_of_baselines"],
+            "fields": [
+                "number_of_antennas",
+                "antenna_names",
+                "number_of_baselines",
+                "dish_diameters_m",
+            ],
         },
         {
             "title": "Frequency",
             "key": "frequency",
             "fields": [
-                "central_frequency",
+                "central_frequency_hz",
                 "observing_frequency_ghz",
-                "channel_width",
-                "total_bandwidth",
+                "channel_width_hz",
+                "channel_width_km_s",
+                "total_bandwidth_hz",
                 "bandwidth_mhz",
-                "frequency_range",
+                "frequency_range_hz",
                 "number_of_channels",
                 "number_of_spectral_windows",
                 "is_multi_spw",
@@ -164,17 +149,17 @@ class MSInfo(BaseModel):
             "key": "temporal",
             "fields": [
                 "time_range",
-                "integration_time",
-                "total_observation_time",
-                "observation_duration",
+                "integration_times_s",
+                "total_observation_time_s",
+                "time_on_source_s",
             ],
         },
         {
             "title": "Spatial / Pointing",
             "key": "spatial",
             "fields": [
-                "phase_center_ra",
-                "phase_center_dec",
+                "phase_center_ra_deg",
+                "phase_center_dec_deg",
                 "field_names",
                 "number_of_fields",
                 "is_multi_field",
@@ -184,6 +169,20 @@ class MSInfo(BaseModel):
             "title": "Polarization",
             "key": "polarization",
             "fields": ["polarization_types", "stokes_types"],
+        },
+        {
+            "title": "UV Coverage",
+            "key": "uv_coverage",
+            "fields": [
+                "baseline_lengths_m",
+                "longest_baseline_km",
+                "uv_range_m",
+                "uv_range_wavelengths",
+                "angular_resolution_arcsec",
+                "observed_resolution_arcsec",
+                "largest_angular_scale_arcsec",
+                "wavelength_over_dish_diameter_deg",
+            ],
         },
         {
             "title": "Data Columns",
@@ -196,25 +195,6 @@ class MSInfo(BaseModel):
                 "nonzero_data_columns",
                 "data_column_info",
                 "main_table_columns",
-            ],
-        },
-        {
-            "title": "Data Quality",
-            "key": "data_quality",
-            "fields": [
-                "flagged_fraction",
-                "unflagged_fraction",
-                "flag_summary_by_antenna",
-            ],
-        },
-        {
-            "title": "UV Coverage",
-            "key": "uv_coverage",
-            "fields": [
-                "baseline_lengths",
-                "uv_range",
-                "longest_baseline_km",
-                "angular_resolution_arcsec",
             ],
         },
         {
@@ -245,8 +225,9 @@ class MSInfo(BaseModel):
     # === Array ===
     number_of_antennas: Annotated[int, Field(ge=0)]
     antenna_names: Annotated[list[str], Field(default_factory=list)]
-    antenna_positions: Annotated[list[tuple[float, float, float]] | None, Field(default=None)]
-    array_center: Annotated[tuple[float, float, float] | None, Field(default=None)]
+    antenna_positions_m: Annotated[list[tuple[float, float, float]] | None, Field(default=None)]
+    array_center_m: Annotated[tuple[float, float, float] | None, Field(default=None)]
+    dish_diameters_m: Annotated[list[float], Field(default_factory=list)]
 
     # === Data dimensions ===
     number_of_rows: Annotated[int, Field(ge=0)]
@@ -257,20 +238,21 @@ class MSInfo(BaseModel):
     number_of_spectral_windows: Annotated[int, Field(ge=0)]
 
     # === Frequency ===
-    central_frequency: Annotated[float, Field(ge=0.0)]
-    channel_width: Annotated[float, Field(ge=0.0)]
-    total_bandwidth: Annotated[float, Field(ge=0.0)]
-    frequency_range: Annotated[tuple[float, float], Field()]
+    central_frequency_hz: Annotated[float, Field(ge=0.0)]
+    channel_width_hz: Annotated[float, Field(ge=0.0)]
+    total_bandwidth_hz: Annotated[float, Field(ge=0.0)]
+    frequency_range_hz: Annotated[tuple[float, float], Field()]
     spectral_window_info: Annotated[list[dict[str, Any]], Field(default_factory=list)]
 
     # === Temporal ===
     time_range: Annotated[tuple[datetime, datetime] | None, Field(default=None)]
-    integration_time: Annotated[float | None, Field(default=None, ge=0.0)]
-    total_observation_time: Annotated[float | None, Field(default=None, ge=0.0)]
+    integration_times_s: Annotated[list[float], Field(default_factory=list)]
+    total_observation_time_s: Annotated[float | None, Field(default=None, ge=0.0)]
+    time_on_source_s: Annotated[dict[str, float] | None, Field(default=None)]
 
     # === Spatial / Pointing ===
-    phase_center_ra: Annotated[float, Field(ge=0.0, lt=360.0)]
-    phase_center_dec: Annotated[float, Field(ge=-90.0, le=90.0)]
+    phase_center_ra_deg: Annotated[float, Field(ge=0.0, lt=360.0)]
+    phase_center_dec_deg: Annotated[float, Field(ge=-90.0, le=90.0)]
     field_names: Annotated[list[str], Field(default_factory=list)]
     number_of_fields: Annotated[int, Field(default=1, ge=0)]
 
@@ -287,13 +269,9 @@ class MSInfo(BaseModel):
     data_column_info: Annotated[list[str], Field(default_factory=list)]
     main_table_columns: Annotated[list[str], Field(default_factory=list)]
 
-    # === Data quality ===
-    flagged_fraction: Annotated[float, Field(default=0.0, ge=0.0, le=1.0)]
-    flag_summary_by_antenna: Annotated[dict[str, float] | None, Field(default=None)]
-
     # === UV coverage ===
-    baseline_lengths: Annotated[tuple[float, float] | None, Field(default=None)]
-    uv_range: Annotated[tuple[float, float] | None, Field(default=None)]
+    baseline_lengths_m: Annotated[tuple[float, float] | None, Field(default=None)]
+    uv_range_m: Annotated[tuple[float, float] | None, Field(default=None)]
 
     # === Scan / State ===
     number_of_scans: Annotated[int | None, Field(default=None, ge=0)]
@@ -318,7 +296,7 @@ class MSInfo(BaseModel):
             return Path(v).absolute()
         raise ValueError(f"path must be str or Path, got {type(v)}")
 
-    @field_validator("frequency_range")
+    @field_validator("frequency_range_hz")
     @classmethod
     def _validate_frequency_range(cls, v: tuple[float, float]) -> tuple[float, float]:
         if v[0] > v[1]:
@@ -334,7 +312,7 @@ class MSInfo(BaseModel):
             raise ValueError(f"start time {v[0]} > end time {v[1]}")
         return v
 
-    @field_validator("baseline_lengths")
+    @field_validator("baseline_lengths_m")
     @classmethod
     def _validate_baseline_lengths(
         cls, v: tuple[float, float] | None
@@ -385,36 +363,91 @@ class MSInfo(BaseModel):
 
     # -- Computed fields --
 
+    def _wavelength_m(self) -> float | None:
+        """lambda_0 = c / nu_0 at the reference frequency of the first spectral window."""
+        return SPEED_OF_LIGHT_M_S / self.central_frequency_hz if self.central_frequency_hz else None
+
     @computed_field
     @property
     def observing_frequency_ghz(self) -> float:
-        return self.central_frequency / 1e9
+        return self.central_frequency_hz / 1e9
 
     @computed_field
     @property
     def bandwidth_mhz(self) -> float:
-        return self.total_bandwidth / 1e6
+        return self.total_bandwidth_hz / 1e6
 
     @computed_field
     @property
-    def observation_duration(self) -> timedelta | None:
-        return self.time_range[1] - self.time_range[0] if self.time_range else None
+    def channel_width_km_s(self) -> float | None:
+        """Delta v = c * Delta nu / nu_0, the channel width as a velocity at nu_0."""
+        if not self.central_frequency_hz:
+            return None
+        return SPEED_OF_LIGHT_M_S * self.channel_width_hz / self.central_frequency_hz / 1000.0
 
     @computed_field
     @property
     def longest_baseline_km(self) -> float | None:
-        return self.baseline_lengths[1] / 1000.0 if self.baseline_lengths else None
+        return self.baseline_lengths_m[1] / 1000.0 if self.baseline_lengths_m else None
 
     @computed_field
     @property
     def angular_resolution_arcsec(self) -> float | None:
-        if not self.baseline_lengths or not self.central_frequency:
+        """lambda_0 / B_max over the physical baselines with data.
+
+        A physical length bounds each of its projections, so this is the
+        finest resolution the array reaches at any hour angle, not this
+        observation's (that is ``observed_resolution_arcsec``).
+        """
+        wavelength = self._wavelength_m()
+        if wavelength is None or not self.baseline_lengths_m or self.baseline_lengths_m[1] <= 0:
             return None
-        max_baseline = self.baseline_lengths[1]
-        if max_baseline <= 0:
+        return wavelength / self.baseline_lengths_m[1] * _ARCSEC_PER_RADIAN
+
+    @computed_field
+    @property
+    def observed_resolution_arcsec(self) -> float | None:
+        """lambda_0 / q_max, q the longest projected uv distance in this observation."""
+        wavelength = self._wavelength_m()
+        if wavelength is None or not self.uv_range_m or self.uv_range_m[1] <= 0:
             return None
-        wavelength = 3e8 / self.central_frequency
-        return float(np.degrees(wavelength / max_baseline) * 3600)
+        return wavelength / self.uv_range_m[1] * _ARCSEC_PER_RADIAN
+
+    @computed_field
+    @property
+    def largest_angular_scale_arcsec(self) -> float | None:
+        """lambda_0 / B_min over the physical baselines with data.
+
+        A projected baseline can be shorter than its physical length, so the
+        observation may see larger scales than this.
+        """
+        wavelength = self._wavelength_m()
+        if wavelength is None or not self.baseline_lengths_m or self.baseline_lengths_m[0] <= 0:
+            return None
+        return wavelength / self.baseline_lengths_m[0] * _ARCSEC_PER_RADIAN
+
+    @computed_field
+    @property
+    def uv_range_wavelengths(self) -> tuple[float, float] | None:
+        """The projected uv range divided by lambda_0."""
+        wavelength = self._wavelength_m()
+        if wavelength is None or not self.uv_range_m:
+            return None
+        return (self.uv_range_m[0] / wavelength, self.uv_range_m[1] / wavelength)
+
+    @computed_field
+    @property
+    def wavelength_over_dish_diameter_deg(self) -> list[float]:
+        """lambda_0 / D for each distinct dish diameter D.
+
+        The primary beam's full width at half maximum is k * lambda_0 / D,
+        where k (about 1.0 to 1.3) depends on the dish's illumination and is
+        left to the caller.
+        """
+        wavelength = self._wavelength_m()
+        if wavelength is None:
+            return []
+        return [math.degrees(wavelength / size) for size in self.dish_diameters_m if size > 0]
 
     @computed_field
     @property
@@ -431,32 +464,24 @@ class MSInfo(BaseModel):
     def total_visibilities(self) -> int:
         return self.number_of_rows * self.number_of_channels * self.number_of_polarizations
 
-    @computed_field
-    @property
-    def unflagged_fraction(self) -> float:
-        return 1.0 - self.flagged_fraction
-
     # -- Display --
 
-    def summary(self) -> dict[str, Any]:
-        """Quick-glance dict of the most useful fields."""
-        return {
-            "path": str(self.path),
-            "telescope": self.telescope,
-            "observation_date": self.observation_date,
-            "n_antennas": self.number_of_antennas,
-            "n_fields": self.number_of_fields,
-            "n_spectral_windows": self.number_of_spectral_windows,
-            "field_names": self.field_names,
-            "time_range": self.time_range,
-            "frequency_ghz": self.observing_frequency_ghz,
-            "bandwidth_mhz": self.bandwidth_mhz,
-            "data_columns": self.available_data_columns,
-            "nonzero_data_columns": self.nonzero_data_columns,
-            "data_column_info": self.data_column_info,
-            "size_mb": self.size_on_disk_mb,
-            "flagged_fraction": self.flagged_fraction,
-        }
+    _SUMMARY_FIELDS: ClassVar[tuple[str, ...]] = (
+        "telescope",
+        "observation_date",
+        "number_of_antennas",
+        "number_of_fields",
+        "number_of_spectral_windows",
+        "field_names",
+        "time_range",
+        "time_on_source_s",
+        "observing_frequency_ghz",
+        "bandwidth_mhz",
+        "available_data_columns",
+        "nonzero_data_columns",
+        "data_column_info",
+        "size_on_disk_mb",
+    )
 
     def to_report(self, sections: list[str] | None = None, title: str | None = None) -> str:
         """Render selected display groups as an F3 key/value report.
@@ -490,18 +515,11 @@ class MSInfo(BaseModel):
         return "\n".join(lines) + "\n"
 
     def summary_report(self, title: str | None = None) -> str:
-        """Render :meth:`summary` as a flat F3 key/value report."""
+        """The quick-glance fields, under the same names `values` accepts (#47)."""
         lines: list[str] = [f"# {title if title is not None else self.path}"]
-        for key, value in self.summary().items():
-            if key == "path":
-                continue  # already the title line
-            formatter = _FIELD_FORMATTERS.get(key)
-            rendered = (
-                formatter(value)
-                if formatter is not None and value is not None
-                else _format_generic(value)
-            )
-            lines.append(f"{key}: {rendered if rendered is not None else 'null'}")
+        for field_name in self._SUMMARY_FIELDS:
+            rendered = self._render_field(field_name)
+            lines.append(f"{field_name}: {rendered if rendered is not None else 'null'}")
         return "\n".join(lines) + "\n"
 
     def _render_field(self, field_name: str) -> str | None:

@@ -24,25 +24,23 @@ jobs:
     name: ${{ matrix.os }} ${{ matrix.python }}${{ matrix.stack && ' with the stack' || ' without the stack' }}
     runs-on: ${{ matrix.os }}
     strategy:
-      # Every job runs even when one fails, so a 3.14-only or no-stack-only
+      # Every job runs even when one fails, so a 3.13-only or no-stack-only
       # break shows as exactly that.
       fail-fast: false
       matrix:
         include:
           # Every Python `requires-python` admits, with the stack (kennis
           # concern #364: a version nothing runs is a version nobody knows
-          # works). Linux only, and no 3.15: the stack has no macOS or
-          # Windows wheels and no cp315 one, so boepie passing there would
-          # say nothing about a workspace (concerns #31, #32; Brian,
-          # 2026-12-10, keeping #31).
+          # works). Linux only, and no 3.14: the stack has no macOS or
+          # Windows wheels, and cult-cargo 0.2.1 and dask-ms 0.2.32 declare
+          # <3.14, so boepie passing there would say nothing about a
+          # workspace (concerns #31, #32; Brian, 2026-12-10, keeping #31;
+          # Brian, 2026-12-21, dropping 3.14).
           - os: ubuntu-latest
             python: "3.12"
             stack: true
           - os: ubuntu-latest
             python: "3.13"
-            stack: true
-          - os: ubuntu-latest
-            python: "3.14"
             stack: true
           # As kennis: `ubuntu-latest` moves to Ubuntu 26 from 2026-10-19,
           # so 24.04, the release most people run, is named as well, on the
@@ -76,7 +74,7 @@ jobs:
         run: uv sync --frozen --no-group stack --python ${{ matrix.python }}
 
       # `--python` on each run as well as on the sync: without it `uv run`
-      # reads `.python-version` and warns on the 3.14 job.
+      # reads `.python-version` and warns on the 3.13 job.
       - name: ruff check
         run: uv run --no-sync --python ${{ matrix.python }} ruff check src tests scripts
 

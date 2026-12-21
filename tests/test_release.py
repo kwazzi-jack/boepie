@@ -132,12 +132,12 @@ def test_the_rehearsal_installs_on_every_pair_the_tests_run_on() -> None:
     shows. It must cover every (os, python) the tests claim."""
     tested = _matrix_pairs(_jobs(_workflow("tests.yml"))["test"])
     rehearsed = _matrix_pairs(_jobs(_workflow("rehearse.yml"))["install"])
-    assert len(tested) >= 4, "the test matrix is smaller than this test assumes"
+    assert len(tested) >= 3, "the test matrix is smaller than this test assumes"
     assert rehearsed == tested
 
 
 def test_the_tests_run_on_every_python_the_project_admits() -> None:
     """kennis concern #364: a version `requires-python` admits but nothing
-    runs. 3.12, 3.13 and 3.14 under `>=3.12,<3.15`."""
+    runs. 3.12 and 3.13 under `>=3.12,<3.14`."""
     pythons = {python for _, python in _matrix_pairs(_jobs(_workflow("tests.yml"))["test"])}
-    assert pythons == {"3.12", "3.13", "3.14"}
+    assert pythons == {"3.12", "3.13"}

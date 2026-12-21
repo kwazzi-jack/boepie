@@ -72,7 +72,7 @@ def test_an_empty_antenna_table_is_zero_antennas_not_a_crash(tmp_path: Path) -> 
     summary = ms_info([str(path)])
 
     assert not summary.startswith("Error"), summary
-    assert read_antenna_table(path)["array_center"] is None
+    assert read_antenna_table(path)["array_center_m"] is None
 
 
 @pytest.fixture

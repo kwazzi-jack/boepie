@@ -15,7 +15,7 @@ import tomlkit
 from packaging.requirements import Requirement
 
 PYPROJECT = Path(__file__).resolve().parent.parent / "pyproject.toml"
-STACK = {"stimela", "scabha", "cult-cargo", "python-casacore", "numpy"}
+STACK = {"stimela", "scabha", "cult-cargo", "python-casacore", "numpy", "dask-ms"}
 
 
 def _names(requirements: list[str]) -> set[str]:
