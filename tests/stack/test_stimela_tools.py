@@ -8,7 +8,6 @@ required by design/interface-spec.md section 3, not exact prose.
 
 from __future__ import annotations
 
-import sys
 from pathlib import Path
 from typing import Any
 
@@ -321,15 +320,6 @@ def test_a_centred_block_is_moved_to_the_left_margin_keeping_its_alignment():
     ]
 
 
-@pytest.mark.xfail(
-    sys.version_info >= (3, 14),
-    reason=(
-        "stimela 2.2.0rc1 cannot run a recipe on Python 3.14: asyncio.get_event_loop() "
-        "raises in xrun_asyncio (caracal-pipeline/stimela#619, fixed on master by #620, "
-        "unreleased). Strict, so a fixed stimela turns this into a failure to remove."
-    ),
-    strict=True,
-)
 def test_a_real_run_answers_without_centring_padding(tmp_path: Path):
     recipe = tmp_path / "echo.yml"
     recipe.write_text(

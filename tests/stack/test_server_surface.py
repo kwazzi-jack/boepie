@@ -21,6 +21,7 @@ STIMELA_TOOLS = {
     "validate_recipe",
     "run_recipe",
     "ms_info",
+    "ms_statistics",
 }
 # Not in STIMELA_TOOLS, which the instructions tests require the block to
 # describe: naming it there waits on Brian's approval of the block (step2b).

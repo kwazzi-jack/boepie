@@ -25,13 +25,13 @@ Then the scientific packages each group of tools needs:
 | tools | install |
 |---|---|
 | stimela cabs and recipes | `uv add "stimela>=2.2.0rc1" "scabha @ git+https://github.com/kwazzi-jack/scabha.git@43af1f135b244a40dd52b7176c314f46a4535deb" "cult-cargo @ git+https://github.com/kwazzi-jack/cult-cargo.git@875f3bc5ec998d1a179722e9cac42f63c95ffcf7"` |
-| MeasurementSet inspection | `uv add python-casacore numpy` |
+| MeasurementSet inspection | `uv add python-casacore numpy "dask-ms[xarray]"` |
 
 The stimela command names two forks rather than the released scabha
 2.2.0rc4 and cult-cargo 0.3.0rc0: under that released pair none of
 cult-cargo's cabs load. boepie recognises the released pair and says so.
 
-Python 3.12 to 3.14, on Linux.
+Python 3.12 and 3.13, on Linux.
 
 ## Set up a workspace
 
@@ -66,7 +66,8 @@ unavailable.
 | `recipe_docs` | a recipe's inputs, outputs and steps, or its YAML source |
 | `validate_recipe` | `stimela run --dry-run` on a recipe, with the inputs you would run it with |
 | `run_recipe` | runs a validated recipe on a chosen backend |
-| `ms_info` | exact metadata of one or more MeasurementSets: a summary, sections (observation, array, frequency, time, polarisation, uv coverage, data columns, scans), or chosen values as CSV |
+| `ms_info` | exact metadata of one or more MeasurementSets: a summary, sections (observation, array, frequency, time and time on source, polarisation, uv coverage and resolution, data columns, scans), or chosen values as CSV |
+| `ms_statistics` | flagged fractions, exact, for the whole MeasurementSet or by field, spectral window, scan, antenna or correlation; amplitude and noise statistics of a visibility column, exact over every row and channel, or estimated from `max_rows` and `max_channels` when asked |
 | `runtime_status` | the same report as `boepie doctor` |
 
 ## Knowledge

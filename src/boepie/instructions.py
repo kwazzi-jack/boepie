@@ -69,13 +69,18 @@ missing.
 ## Inspecting a MeasurementSet
 Inspect the data before choosing parameters for it; never guess its \
 metadata.
-1. `ms_info(ms=[...])`: telescope, antennas, frequency, columns, size. \
-Start here.
+1. `ms_info(ms=[...])`: telescope, antennas, time on source, frequency, \
+columns, size. Start here.
 2. `sections=["physical"]` for observation, array, frequency, time, \
-pointing, polarisation and UV coverage; `sections=["data"]` for columns, \
-files, history and scans. Individual groups mix with these.
+pointing, polarisation, UV coverage and resolution; `sections=["data"]` \
+for columns, files, history and scans. Individual groups mix with these.
 3. `values=[...]`: chosen values, fnmatch patterns allowed, across one or \
-more MeasurementSets, as CSV.\
+more MeasurementSets, as CSV. Every name ends in its unit.
+4. `ms_statistics(ms=[...])`: the flagged fraction; `by=[...]` breaks it \
+down by field, spw, scan, antenna or correlation. \
+`statistics=["amplitude", "noise"]` read a whole visibility column, which \
+takes several passes; `max_rows` or `max_channels` give a faster \
+estimate. Each answer says whether it is exact.\
 """
 
 _KNOWLEDGE_HEADING = "\n\n## Knowledge\n"

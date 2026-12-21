@@ -10,6 +10,7 @@ that matches the question - do not read the whole tree.
 |---|---|
 | "What are this cab's parameters, defaults or choices?" | boepie's `cab_docs` - live and authoritative, never these guides |
 | "What does this MeasurementSet hold?" | boepie's `ms_info` |
+| "How much of it is flagged, and how noisy is it?" | boepie's `ms_statistics` |
 | "How do I structure this pipeline or task?" | `playbooks/` |
 | "What does this recipe-language feature mean, and how do I write it?" | `concepts/` |
 | "What does this cab do, when do I reach for it, what goes wrong?" | `cabs/` |

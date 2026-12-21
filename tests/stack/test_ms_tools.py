@@ -162,7 +162,7 @@ def _group_names(report: str) -> list[str]:
 # ---------------------------------------------------------------------------
 
 
-def test_physical_alias_expands_to_nine_groups_in_display_order():
+def test_physical_alias_expands_to_eight_groups_in_display_order():
     expanded = _expand_sections(["physical"])
     assert expanded == [
         "observation",
@@ -172,7 +172,6 @@ def test_physical_alias_expands_to_nine_groups_in_display_order():
         "temporal",
         "spatial",
         "polarization",
-        "data_quality",
         "uv_coverage",
     ]
 
@@ -200,7 +199,6 @@ def test_physical_and_individual_key_mix_preserves_display_order():
         "temporal",
         "spatial",
         "polarization",
-        "data_quality",
         "uv_coverage",
         "scan_state",
     ]
@@ -217,7 +215,6 @@ def test_ms_info_sections_physical_alias_contains_only_physical_groups(loaded_in
         "temporal",
         "spatial",
         "polarization",
-        "data_quality",
         "uv_coverage",
     ]
     assert "data_columns" not in groups

@@ -29,7 +29,7 @@ STIMELA_TOOLS = (
     "validate_recipe",
     "run_recipe",
 )
-MEASUREMENT_SET_TOOLS = ("ms_info",)
+MEASUREMENT_SET_TOOLS = ("ms_info", "ms_statistics")
 # runtime_status belongs to no group: it answers whatever is missing.
 EVERY_TOOL = {*STIMELA_TOOLS, *MEASUREMENT_SET_TOOLS, "runtime_status"}
 

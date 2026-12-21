@@ -14,7 +14,8 @@ import numpy as np
 import pytest
 from casacore.tables import default_ms, table
 
-from boepie.ms.extraction import extract_flag_info, extract_uv_info
+from boepie.ms.extraction import extract_uv_info
+from boepie.ms.statistics import flag_fractions, read_labels
 
 # Rows beyond the 1000 and 10,000 the sampled reads looked at.
 _ROWS = 12_000
@@ -56,6 +57,12 @@ def _write_measurement_set(
         antennas.close()
 
 
+def _whole_flagged_fraction(path: Path) -> float:
+    with table(str(path), ack=False) as main:
+        records = flag_fractions(main, [], read_labels(path))
+    return next(record.value for record in records if record.group == "all")
+
+
 @pytest.fixture
 def measurement_set(tmp_path: Path) -> Path:
     path = tmp_path / "synthetic.ms"
@@ -73,8 +80,7 @@ def test_the_flagged_fraction_counts_every_row(measurement_set: Path) -> None:
             startrow=0,
             nrow=flagged_rows,
         )
-    with table(str(measurement_set), ack=False) as main:
-        fraction = extract_flag_info(main)["flagged_fraction"]
+    fraction = _whole_flagged_fraction(measurement_set)
     assert fraction == pytest.approx(flagged_rows / _ROWS)
 
 
@@ -83,8 +89,7 @@ def test_a_row_flag_flags_every_cell_of_its_row(measurement_set: Path) -> None:
     with table(str(measurement_set), readonly=False, ack=False) as main:
         main.putcell("FLAG_ROW", _ROWS - 1, True)
         main.putcell("FLAG", 0, np.array([[True, False]] + [[False, False]] * 3))
-    with table(str(measurement_set), ack=False) as main:
-        fraction = extract_flag_info(main)["flagged_fraction"]
+    fraction = _whole_flagged_fraction(measurement_set)
     cells = _ROWS * _CHANNELS * _CORRELATIONS
     assert fraction == pytest.approx((_CHANNELS * _CORRELATIONS + 1) / cells)
 
@@ -94,5 +99,5 @@ def test_baselines_are_the_physical_lengths_of_the_pairs_with_data(
 ) -> None:
     """(0,1) is 100 m and (1,2) 900 m; (0,2) holds no data and (1,1) is no baseline."""
     with table(str(measurement_set), ack=False) as main:
-        lengths = extract_uv_info(main)["baseline_lengths"]
+        lengths = extract_uv_info(main)["baseline_lengths_m"]
     assert lengths == pytest.approx((100.0, 900.0))

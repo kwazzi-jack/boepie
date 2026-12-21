@@ -282,8 +282,8 @@ tests = ["tests/test_architecture.py::test_a_domain_module_imports_no_other_doma
 [[injection]]
 label = "an ms module imports the stimela domain inside a function"
 file = "src/boepie/ms/extraction.py"
-old = "import contextlib\nimport os\n"
-new = "import contextlib\nimport os\n\n\ndef _reach() -> None:\n    from boepie.stimela import configuration\n"
+old = "import contextlib\nimport math\nimport os\n"
+new = "import contextlib\nimport math\nimport os\n\n\ndef _reach() -> None:\n    from boepie.stimela import configuration\n"
 tests = ["tests/test_architecture.py::test_a_domain_module_imports_no_other_domain[boepie.ms.extraction]"]
 
 [[injection]]
@@ -297,15 +297,15 @@ tests = ["tests/test_architecture.py::test_a_domain_module_imports_no_protocol_a
 
 [[injection]]
 label = "the flag fraction is read from the first rows"
-file = "src/boepie/ms/extraction.py"
-old = 'as TOTAL from $tb"'
-new = 'as TOTAL from $tb where rownr() < 1000"'
+file = "src/boepie/ms/statistics.py"
+old = 'gsum(nelements(FLAG)) as NCELLS from $main"'
+new = 'gsum(nelements(FLAG)) as NCELLS from $main where rownr() < 1000"'
 tests = ["tests/stack/test_ms_extraction.py::test_the_flagged_fraction_counts_every_row"]
 
 [[injection]]
 label = "a row flag is ignored"
-file = "src/boepie/ms/extraction.py"
-old = '"FLAG || FLAG_ROW" if'
+file = "src/boepie/ms/statistics.py"
+old = '"(FLAG || FLAG_ROW)" if'
 new = '"FLAG" if'
 tests = ["tests/stack/test_ms_extraction.py::test_a_row_flag_flags_every_cell_of_its_row"]
 
@@ -511,8 +511,8 @@ tests = ["tests/test_release.py::test_the_tests_run_on_every_python_the_project_
 [[injection]]
 label = "the floor goes back to 3.11"
 file = "pyproject.toml"
-old = 'requires-python = ">=3.12,<3.15"'
-new = 'requires-python = ">=3.11,<3.15"'
+old = 'requires-python = ">=3.12,<3.14"'
+new = 'requires-python = ">=3.11,<3.14"'
 tests = ["tests/test_dialect.py::test_the_local_interpreter_and_the_declared_floor_agree"]
 
 [[injection]]
@@ -1093,3 +1093,187 @@ file = "src/boepie/instructions.py"
 old = "1. `ms_info(ms=[...])`: telescope"
 new = "1. `get_ms_summary`: telescope"
 tests = ["tests/stack/test_instructions.py::test_no_case_names_a_tool_or_argument_boepie_no_longer_has"]
+
+# --- MeasurementSet metrics: ms_info's quantities and ms_statistics (step 3c) -
+
+[[injection]]
+label = "the speed of light is rounded to 3e8"
+file = "src/boepie/ms/metadata.py"
+old = "SPEED_OF_LIGHT_M_S = 299_792_458.0"
+new = "SPEED_OF_LIGHT_M_S = 3.0e8"
+tests = ["tests/stack/test_ms_quantities.py::test_resolutions_and_scales_use_the_exact_speed_of_light"]
+
+[[injection]]
+label = "the integration time is the first row's"
+file = "src/boepie/ms/extraction.py"
+old = '"integration_times_s": [float(value) for value in np.unique(intervals)],'
+new = '"integration_times_s": [float(intervals[0])],'
+tests = ["tests/stack/test_ms_quantities.py::test_every_distinct_integration_length_is_reported"]
+
+[[injection]]
+label = "the observation runs from the first midpoint to the last"
+file = "src/boepie/ms/extraction.py"
+old = '"total_observation_time_s": (last + float(intervals[times == last].max()) / 2.0)'
+new = '"total_observation_time_s": (last + 0.0 * float(intervals[times == last].max()) / 2.0)'
+tests = ["tests/stack/test_ms_quantities.py::test_the_observation_runs_from_the_first_integration_s_start_to_the_last_s_end"]
+
+[[injection]]
+label = "time on source takes one integration per field"
+file = "src/boepie/ms/extraction.py"
+old = "totals[name] = float(intervals[fields == field_id].sum())"
+new = "totals[name] = float(intervals[fields == field_id].max())"
+tests = ["tests/stack/test_ms_quantities.py::test_time_on_source_is_the_sum_of_each_field_s_integrations"]
+
+[[injection]]
+label = "the uv range counts w"
+file = "src/boepie/ms/extraction.py"
+old = "distances = np.hypot(uvw[cross, 0], uvw[cross, 1])"
+new = "distances = np.linalg.norm(uvw[cross], axis=1)"
+tests = ["tests/stack/test_ms_quantities.py::test_the_uv_range_is_read_from_uvw_without_w"]
+
+[[injection]]
+label = "a velocity's name leaves out its unit"
+file = "src/boepie/ms/metadata.py"
+old = "    def channel_width_km_s(self) -> float | None:"
+new = "    def channel_velocity(self) -> float | None:"
+tests = ["tests/stack/test_ms_quantities.py::test_every_real_number_s_name_ends_in_its_unit"]
+
+[[injection]]
+label = "the summary names a value by a short key values does not know"
+file = "src/boepie/ms/metadata.py"
+old = '''            lines.append(f"{field_name}: {rendered if rendered is not None else 'null'}")'''
+new = '''            lines.append(f"{field_name.replace('number_of_', 'n_')}: {rendered if rendered is not None else 'null'}")'''
+tests = ["tests/stack/test_ms_quantities.py::test_every_name_the_summary_shows_is_a_value_ms_info_answers"]
+
+[[injection]]
+label = "ms_info reads the flag column"
+file = "src/boepie/ms/extraction.py"
+old = '''        metadata["main_table_columns"] = list(colnames)
+'''
+new = '''        metadata["main_table_columns"] = list(colnames)
+        tb.getcell("FLAG", 0)
+'''
+tests = ["tests/stack/test_ms_quantities.py::test_the_flag_column_is_not_read"]
+
+[[injection]]
+label = "an antenna's flags count only the rows where it is ANTENNA1"
+file = "src/boepie/ms/statistics.py"
+old = 'for key in ("ANTENNA1", "ANTENNA2"):'
+new = 'for key in ("ANTENNA1",):'
+tests = ["tests/stack/test_ms_statistics.py::test_an_antenna_s_flagged_fraction_counts_the_rows_it_is_in_on_either_side"]
+
+[[injection]]
+label = "correlation flags are summed over the wrong axis"
+file = "src/boepie/ms/statistics.py"
+old = "gsums(ntrues({flagged}, 0))"
+new = "gsums(ntrues({flagged}, 1))"
+tests = ["tests/stack/test_ms_statistics.py::test_a_correlation_s_flagged_fraction_counts_its_own_cells"]
+
+[[injection]]
+label = "the noise is the rms of a difference, not of one visibility"
+file = "src/boepie/ms/statistics.py"
+old = 'values = [("noise_per_visibility", robust / math.sqrt(2.0))]'
+new = 'values = [("noise_per_visibility", robust)]'
+tests = ["tests/stack/test_ms_statistics.py::test_the_noise_is_the_known_sigma_from_consecutive_integrations"]
+
+[[injection]]
+label = "the robust rms is the bare median absolute deviation"
+file = "src/boepie/ms/statistics.py"
+old = "_ROBUST_RMS_PER_MAD = 1.4826"
+new = "_ROBUST_RMS_PER_MAD = 1.0"
+tests = ["tests/stack/test_ms_statistics.py::test_the_noise_is_the_known_sigma_from_consecutive_integrations"]
+
+[[injection]]
+label = "noise pairs cross from one scan to the next"
+file = "src/boepie/ms/statistics.py"
+old = 'group_cols=["FIELD_ID", "DATA_DESC_ID", "SCAN_NUMBER"],'
+new = 'group_cols=["FIELD_ID", "DATA_DESC_ID"],'
+tests = ["tests/stack/test_ms_statistics.py::test_noise_pairs_never_cross_from_one_scan_to_the_next"]
+
+[[injection]]
+label = "noise pairs join two baselines"
+file = "src/boepie/ms/statistics.py"
+old = """                (antenna1[1:] == antenna1[:-1])
+                & (antenna2[1:] == antenna2[:-1])
+                & (time[1:] > time[:-1])
+                & (time[1:] - time[:-1] <= 1.5 * arrays["interval"][:-1])"""
+new = """                (time[1:] - time[:-1] <= 1.5 * arrays["interval"][:-1])"""
+tests = ["tests/stack/test_ms_statistics.py::test_the_noise_is_exact_over_every_consecutive_pair"]
+
+[[injection]]
+label = "amplitudes include flagged cells"
+file = "src/boepie/ms/statistics.py"
+old = "    chosen = visibilities[usable]"
+new = "    chosen = visibilities.ravel()"
+tests = ["tests/stack/test_ms_statistics.py::test_amplitudes_leave_out_flagged_cells"]
+
+[[injection]]
+label = "a sample is the first rows"
+file = "src/boepie/ms/statistics.py"
+old = "for start in np.linspace(0, rows - size, blocks).astype(int):"
+new = "for start in range(0, blocks * size, size):"
+tests = ["tests/stack/test_ms_statistics.py::test_a_sample_is_spread_over_the_table_and_says_what_it_read"]
+
+[[injection]]
+label = "the default reads every other channel"
+file = "src/boepie/ms/statistics.py"
+old = "stride = 1 if max_channels is None else"
+new = "stride = 2 if max_channels is None else"
+tests = ["tests/stack/test_ms_statistics.py::test_every_channel_is_read_unless_fewer_are_asked_for"]
+
+[[injection]]
+label = "an answer from part of the band calls itself exact"
+file = "src/boepie/ms/statistics.py"
+old = "        return self.rows_read == self.rows_total and whole_band"
+new = "        return self.rows_read == self.rows_total"
+tests = ["tests/stack/test_ms_statistics.py::test_every_channel_is_read_unless_fewer_are_asked_for"]
+
+[[injection]]
+label = "the median of an even count is its lower middle value"
+file = "src/boepie/ms/statistics.py"
+old = "        self.result = (lower + upper) / 2.0"
+new = "        self.result = lower"
+tests = ["tests/stack/test_ms_statistics.py::test_amplitudes_are_exact_over_the_whole_column"]
+
+[[injection]]
+label = "narrowing forgets the values below the bracket"
+file = "src/boepie/ms/statistics.py"
+old = """        if index:
+            self.below += int(cumulative[index - 1])"""
+new = ""
+tests = ["tests/stack/test_ms_statistics.py::test_the_answer_does_not_depend_on_the_chunking"]
+
+[[injection]]
+label = "negative values sort after positive ones"
+file = "src/boepie/ms/statistics.py"
+old = "    keys: np.ndarray = np.where(bits & sign, ~bits, bits | sign)"
+new = "    keys: np.ndarray = bits | sign"
+tests = ["tests/stack/test_ms_statistics.py::test_the_answer_does_not_depend_on_the_chunking"]
+
+[[injection]]
+label = "a bracket of one tied key is read as the key, not its value"
+file = "src/boepie/ms/statistics.py"
+old = "            lower = _value_of_key(self.low)"
+new = "            lower = float(self.low)"
+tests = ["tests/stack/test_ms_statistics.py::test_the_median_of_tied_values_is_exact"]
+
+[[injection]]
+label = "the upper middle value is never looked for above the bracket"
+file = "src/boepie/ms/statistics.py"
+old = "            upper = float(ordered[upper_rank]) if upper_rank < ordered.size else above"
+new = "            upper = float(ordered[min(upper_rank, ordered.size - 1)])"
+tests = ["tests/stack/test_ms_statistics.py::test_the_answer_does_not_depend_on_the_chunking"]
+
+[[injection]]
+label = "an all-flagged column answers an empty table without a word"
+file = "src/boepie/ms/tools.py"
+old = 'empty = "" if found else "; every cell is flagged, so nothing to compute"'
+new = 'empty = ""'
+tests = ["tests/stack/test_ms_statistics.py::test_a_column_whose_cells_read_are_all_flagged_says_so"]
+
+[[injection]]
+label = "a limit of no rows or channels is accepted"
+file = "src/boepie/ms/tools.py"
+old = "        if limit is not None and limit < 1:"
+new = "        if limit is not None and limit < 0:"
+tests = ["tests/stack/test_ms_statistics.py::test_a_limit_below_one_is_refused"]

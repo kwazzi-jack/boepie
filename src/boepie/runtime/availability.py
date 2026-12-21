@@ -1,7 +1,7 @@
 """Which tools need which packages, and whether this environment has them.
 
-boepie declares no scientific package: stimela, scabha, python-casacore and
-numpy are the workspace's. So the server checks, before importing anything,
+boepie declares no scientific package: stimela, scabha, python-casacore,
+numpy and dask-ms are the workspace's. So the server checks, before importing anything,
 whether each group's packages can be found in the interpreter it runs in,
 and registers a refusing tool where they cannot (see `boepie.runtime.refusals`).
 
@@ -80,12 +80,14 @@ STIMELA = ToolGroup(
 MEASUREMENT_SET = ToolGroup(
     name="measurement_set",
     modules=("boepie.ms.tools",),
-    tools=("ms_info",),
+    tools=("ms_info", "ms_statistics"),
     packages=(
         RequiredPackage(import_name="casacore", distribution="python-casacore"),
         RequiredPackage(import_name="numpy", distribution="numpy"),
+        RequiredPackage(import_name="daskms", distribution="dask-ms"),
+        RequiredPackage(import_name="xarray", distribution="xarray"),
     ),
-    install_command="uv add python-casacore numpy",
+    install_command='uv add python-casacore numpy "dask-ms[xarray]"',
 )
 
 TOOL_GROUPS: tuple[ToolGroup, ...] = (STIMELA, MEASUREMENT_SET)

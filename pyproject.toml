@@ -8,9 +8,10 @@ license-files = ["LICENSE"]
 authors = [
     { name = "Brian Welman", email = "brianallisterwelman@gmail.com" }
 ]
-# The cap as kennis's: nothing runs 3.15, and python-casacore has no cp315
-# wheel (concern #32), so without it `uv sync` on 3.15 builds casacore.
-requires-python = ">=3.12,<3.15"
+# The cap follows stimela's stack: cult-cargo 0.2.1 declares <3.14 and
+# dask-ms 0.2.32 (the last release on python-casacore with only stable
+# dependencies) declares <3.14 (Brian, 2026-12-21).
+requires-python = ">=3.12,<3.14"
 classifiers = [
     "Development Status :: 3 - Alpha",
     "Intended Audience :: Science/Research",
@@ -18,7 +19,6 @@ classifiers = [
     "Programming Language :: Python :: 3",
     "Programming Language :: Python :: 3.12",
     "Programming Language :: Python :: 3.13",
-    "Programming Language :: Python :: 3.14",
     "Topic :: Scientific/Engineering :: Astronomy",
 ]
 dependencies = [
@@ -49,6 +49,7 @@ dev = [
 ]
 stack = [
     "cult-cargo>=0.2.1",
+    "dask-ms[xarray]>=0.2.32,<0.3",
     "numpy>=2.4.6",
     "python-casacore>=3.8.1",
     "scabha>=2.2.0rc4",
@@ -96,7 +97,7 @@ python_version = "3.12"
 # project rule forbids `# type: ignore`, which would silence a line rather
 # than name a dependency.
 [[tool.mypy.overrides]]
-module = ["stimela.*", "scabha.*", "casacore.*"]
+module = ["stimela.*", "scabha.*", "casacore.*", "daskms.*"]
 ignore_missing_imports = true
 
 # pydantic's documented form of a computed field is `@computed_field` over
@@ -105,6 +106,11 @@ ignore_missing_imports = true
 [[tool.mypy.overrides]]
 module = ["boepie.ms.metadata"]
 disable_error_code = ["prop-decorator"]
+
+# dask's `compute` is untyped; the one module that drives dask is named here.
+[[tool.mypy.overrides]]
+module = ["boepie.ms.statistics"]
+disable_error_code = ["no-untyped-call"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
